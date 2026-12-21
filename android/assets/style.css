@@ -1,0 +1,230 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: auto;
+  max-width: 640px;
+  background: #f6f6ee;
+  color: #173e39;
+  font: 18px/1.45 system-ui, sans-serif;
+}
+main {
+  padding: 22px 16px 110px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0 0 14px;
+}
+h1 {
+  font-size: 30px;
+  letter-spacing: -1px;
+}
+h2 {
+  font-size: 21px;
+}
+h3 {
+  font-size: 18px;
+}
+small,
+.muted {
+  color: #506963;
+  font-size: 15px;
+}
+section,
+article {
+  background: white;
+  border-radius: 23px;
+  padding: 17px;
+  margin: 14px 0;
+}
+article {
+  background: #e2eee6;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  min-height: 48px;
+  border-radius: 15px;
+  border: 1px solid #b6ccc3;
+  background: white;
+  padding: 10px;
+  width: 100%;
+  margin: 5px 0;
+}
+button {
+  border: none;
+  background: #dcebe2;
+  font-weight: 600;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+button:active,
+.on,
+button.primary {
+  background: #146457;
+  color: white;
+}
+.primary {
+  min-height: 58px;
+  font-size: 19px;
+}
+.warn {
+  background: #ffeadb;
+  color: #843317;
+}
+label {
+  display: block;
+  margin: 10px 0;
+}
+input[type="checkbox"] {
+  width: 22px;
+  min-height: 22px;
+  vertical-align: middle;
+  accent-color: #146457;
+}
+.row,
+nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.row > *,
+nav button {
+  flex: 1;
+  min-width: 0;
+}
+nav {
+  position: fixed;
+  bottom: 0;
+  background: white;
+  width: 100%;
+  max-width: 640px;
+  padding: 7px 4px;
+  box-shadow: 0 -4px 24px #16392d0c;
+  gap: 1px;
+}
+nav:empty {
+  display: none;
+}
+nav button {
+  font-size: clamp(11px, 3.3vw, 15px);
+  padding: 5px 0;
+  background: white;
+  margin: 0;
+}
+nav svg {
+  display: block;
+  width: 24px;
+  margin: 0 auto 4px;
+}
+.hero {
+  background: #cbe7e3;
+  position: relative;
+  overflow: hidden;
+  padding: 22px;
+  border-radius: 28px;
+}
+.hero svg {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero div {
+  position: relative;
+}
+.big {
+  font: 72px/1 Georgia, serif;
+  display: block;
+  margin: 14px 0 4px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 14px;
+  gap: 3px;
+}
+.grid button {
+  padding: 0;
+  min-height: 44px;
+  font-size: 15px;
+}
+.grid span {
+  padding: 5px 0;
+}
+.center {
+  text-align: center;
+}
+.clock {
+  font: 600 clamp(48px, 15vw, 86px) system-ui;
+  font-variant-numeric: tabular-nums;
+}
+progress {
+  width: 100%;
+  accent-color: #197361;
+}
+aside {
+  position: fixed;
+  bottom: 90px;
+  left: 5%;
+  width: 90%;
+  padding: 16px;
+  background: #173e39;
+  color: white;
+  border-radius: 18px;
+  animation: rise 0.4s;
+}
+@keyframes rise {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.orb {
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  margin: 70px auto;
+  background: #f9ce85;
+  animation: pulse 4s infinite alternate;
+}
+@keyframes pulse {
+  to {
+    box-shadow: 0 0 0 24px #f9ce8544, 0 0 0 48px #acd7ca55;
+  }
+}
+.handle {
+  touch-action: none;
+  cursor: grab;
+  max-width: 52px;
+}
+.drag {
+  outline: 3px solid #197361;
+}
+.controls {
+  position: sticky;
+  bottom: 0;
+  background: #f6f6ee;
+  padding: 10px 0;
+}
+main:has(.work) {
+  padding-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.work {
+  flex: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,306 @@
+const blocks = ["Разминка", "Основное", "Заминка"],
+  focuses = [
+    "Шея",
+    "Руки",
+    "Плечи",
+    "Спина",
+    "Ноги",
+    "Растяжка",
+    "Пресс",
+    "Дыхание"
+  ];
+const uid = () =>
+  "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    let n = crypto.getRandomValues(new Uint8Array(1))[0] % 16;
+    return (c === "x" ? n : (n & 3) | 8).toString(16);
+  });
+function initial() {
+  let exercises = [
+    [
+      "Повороты головы",
+      "Сидя, плавно поверните голову влево и вернитесь в центр. Без усилия.",
+      "0",
+      30,
+      true
+    ],
+    [
+      "Круги плечами",
+      "Опустите руки и медленно опишите плечами маленькие круги назад.",
+      "23",
+      40
+    ],
+    [
+      "Разогрев кистей",
+      "Раскройте ладони, затем мягко соберите пальцы в кулак.",
+      "1",
+      10,
+      false,
+      true
+    ],
+    ["Перекаты стоп", "Сидя, попеременно поднимайте пятки и носки.", "4", 60],
+    [
+      "Спокойный вдох",
+      "Сядьте удобно. Наблюдайте, как на вдохе расширяются рёбра.",
+      "7",
+      60
+    ],
+    [
+      "Шаги сидя",
+      "Слегка поднимайте колени по очереди. Держите спину ровно.",
+      "46",
+      40
+    ],
+    [
+      "Сгибание рук",
+      "Поднесите кисти к плечам и плавно опустите.",
+      "12",
+      10,
+      false,
+      true
+    ],
+    [
+      "Движение лопаток",
+      "Сидя, мягко сближайте лопатки и отпускайте.",
+      "32",
+      60
+    ],
+    [
+      "Подъём колена",
+      "Сидя, приподнимите левое колено и плавно опустите. Повторяйте без рывков.",
+      "46",
+      30,
+      true
+    ],
+    [
+      "Разгибание ноги",
+      "Сидя, медленно выпрямляйте левую ногу и возвращайте стопу на пол.",
+      "4",
+      10,
+      true,
+      true
+    ],
+    [
+      "Повороты корпуса",
+      "Скрестите руки на груди. Слегка поверните корпус влево и вернитесь. Таз неподвижен.",
+      "36",
+      30,
+      true
+    ],
+    [
+      "Руки вперёд",
+      "Поднимайте руки перед собой до комфортной высоты и опускайте.",
+      "12",
+      10,
+      false,
+      true
+    ],
+    [
+      "Потягивание вверх",
+      "Плавно тянитесь левой рукой вверх и возвращайтесь в исходное положение.",
+      "135",
+      30,
+      true
+    ],
+    [
+      "Высокая посадка",
+      "Потянитесь макушкой вверх, расслабьте плечи. Сохраняйте ровное дыхание.",
+      "307",
+      60
+    ],
+    [
+      "Подъём пяток",
+      "Сидя, приподнимайте обе пятки и медленно опускайте.",
+      "4",
+      10,
+      false,
+      true
+    ],
+    [
+      "Раскрытие груди",
+      "Чуть отведите руки назад, приподнимите грудь и отпустите напряжение.",
+      "235",
+      60
+    ],
+    [
+      "Отдых для рук",
+      "Положите кисти на бёдра, расслабьте каждый палец.",
+      "1",
+      40
+    ],
+    [
+      "Мягкий выдох",
+      "Дышите свободно. С каждым выдохом отпускайте напряжение.",
+      "7",
+      60
+    ],
+    [
+      "Вытяжение спины",
+      "Сидя, мягко потянитесь руками вперёд и вернитесь.",
+      "35",
+      40
+    ],
+    [
+      "Движение стопы",
+      "Вытяните левую ногу, плавно направляйте носок от себя и к себе.",
+      "45",
+      30,
+      true
+    ],
+    [
+      "Плечи вниз",
+      "На вдохе немного поднимите плечи, на выдохе отпустите.",
+      "27",
+      60
+    ],
+    [
+      "Отдых для шеи",
+      "Смотрите прямо. Расслабьте челюсть и отпустите плечи.",
+      "02",
+      40
+    ],
+    [
+      "Ладони вверх",
+      "Положите руки на колени. Плавно поворачивайте ладони вверх и вниз.",
+      "1",
+      60
+    ],
+    [
+      "Пауза сидя",
+      "Обопритесь спиной о спинку стула. Почувствуйте опору под стопами.",
+      "37",
+      60
+    ]
+  ].map(([name, description, f, v, both, reps], i) => ({
+    id: uid(),
+    name,
+    description,
+    f: [...f].map(Number),
+    v,
+    both: !!both,
+    reps: !!reps,
+    b: i >> 3,
+    is_custom: false,
+    blocked: false
+  }));
+  return {
+    exercises,
+    plans: [],
+    history: [],
+    goals: [],
+    awards: {},
+    types: [["Утренняя зарядка", -1], ["Спина после работы", 3]],
+    voice: true,
+    track: 0,
+    speaker: "",
+    days: "",
+    time: "08:00"
+  };
+}
+const duration = e => e.v * (e.reps ? 4 : 1) * (e.both ? 2 : 1);
+const total = list => 120 + list.reduce((n, e) => n + duration(e), 0);
+function pick(pool, b, seconds, focus) {
+  let all = pool.filter(e => e.b === b && !e.blocked && duration(e) <= seconds);
+  let reach = [true];
+  for (let t = 1; t <= seconds; t++)
+    reach[t] = all.some(e => reach[t - duration(e)]);
+  while (seconds && !reach[seconds]) seconds--;
+  let result = [],
+    used = new Set();
+  while (seconds) {
+    let options = all.filter(e => reach[seconds - duration(e)]);
+    let fresh = options.filter(e => !used.has(e));
+    if (!fresh.length) {
+      used.clear();
+      fresh = options;
+    }
+    let preferred = fresh.filter(e => e.f.includes(focus));
+    if (preferred.length) fresh = preferred;
+    let e = fresh[Math.floor(Math.random() * fresh.length)];
+    result.push(e);
+    used.add(e);
+    seconds -= duration(e);
+  }
+  return result;
+}
+const day = (d = new Date()) =>
+  Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+const dateAt = n => new Date(n * 86400000);
+function streak(history, today = day()) {
+  let days = new Set(history.map(h => h.day)),
+    n = 0;
+  if (!days.has(today)) today--;
+  while (days.has(today--)) n++;
+  return n;
+}
+function progress(g, h, today = day()) {
+  let counts = Array(g.weeks).fill(0);
+  for (let s of h) {
+    let i = Math.floor((s.day - g.start) / 7);
+    if (i >= 0 && i < counts.length) counts[i]++;
+  }
+  let week = Math.max(0, Math.floor((today - g.start) / 7));
+  return {
+    counts,
+    week,
+    done: counts.every(n => n >= g.target),
+    failed: counts.slice(0, week).some(n => n < g.target)
+  };
+}
+
+function parseExercises(json) {
+  let rows = JSON.parse(json);
+  if (!Array.isArray(rows) || !rows.length || rows.length > 200)
+    throw Error("Ожидается массив из 1–200 упражнений");
+  return rows.map((x, i) => {
+    let error = () => {
+      throw Error("Проверьте поля упражнения № " + (i + 1));
+    };
+    if (!x || !Array.isArray(x.focus) || !x.focus.length) error();
+    let { name, description, metric_value: v } = x,
+      b = ["warmup", "main", "cooldown"].indexOf(x.block_type);
+    let f = Array.from(
+      new Set(
+        x.focus.map(a =>
+          [
+            "neck",
+            "arms",
+            "shoulders",
+            "back",
+            "legs",
+            "stretch",
+            "abs",
+            "breathing"
+          ].indexOf(a)
+        )
+      )
+    );
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      name.length > 90 ||
+      typeof description !== "string" ||
+      !description.trim() ||
+      description.length > 600 ||
+      b < 0 ||
+      f.includes(-1) ||
+      !Number.isInteger(v) ||
+      v < 1 ||
+      v > 3600 ||
+      !["time", "reps"].includes(x.metric_type) ||
+      !["one_side", "both_sides"].includes(x.sides)
+    )
+      error();
+    return {
+      id: uid(),
+      name: name.trim(),
+      description: description.trim(),
+      v,
+      b,
+      f,
+      reps: x.metric_type === "reps",
+      both: x.sides === "both_sides",
+      blocked: false,
+      is_custom: true
+    };
+  });
+}

@@ -33,3 +33,40 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Local workspace and machine settings
+/.agents/
+/.aws/
+/.codex/
+.vscode/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Signing state, including copies outside build/
+*.p12
+*.pfx
+*.key
+*.pem
+**/password
+**/signing-password
+keystore.properties
+signing.properties
+
+# Android and test output
+*.idsig
+*.dex
+*.class
+*.ap_
+*.db
+*.db-*
+*.sqlite*
+__pycache__/
+*.pyc
+node_modules/
+core
+core.[0-9]*

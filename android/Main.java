@@ -1,0 +1,183 @@
+package ru.lfk.local;
+import android.app.*;
+import android.content.*;
+import android.database.sqlite.*;
+import android.os.*;
+import android.speech.tts.*;
+import android.webkit.*;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.widget.FrameLayout;
+import java.util.*;
+import org.json.JSONArray;
+
+public class Main extends Activity {
+  WebView web;
+  UpdateChecker updates;
+  SQLiteDatabase db;
+  TextToSpeech speech;
+  final Map<String, Voice> voices = new TreeMap<>();
+  String pending, selected;
+  volatile boolean ready;
+  boolean greeting;
+  public void onCreate(Bundle b) {
+    super.onCreate(b);
+    db = openOrCreateDatabase("practice.db", 0, null);
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,data TEXT)");
+    greeting = "practice".equals(getIntent().getAction());
+    speech =
+        new TextToSpeech(this, status -> runOnUiThread(() -> {
+                           if (status == 0 && speech.getVoices() != null)
+                             for (Voice v : speech.getVoices())
+                               if ("ru".equals(v.getLocale().getLanguage()) &&
+                                   !v.isNetworkConnectionRequired() &&
+                                   !v.getFeatures().contains("notInstalled"))
+                                 voices.put(v.getName(), v);
+                           ready = true;
+                           if (pending != null)
+                             say(pending, selected);
+                         }));
+    updates = new UpdateChecker(this, getSharedPreferences("updates", 0));
+    web = new WebView(this);
+    web.setWebChromeClient(new WebChromeClient());
+    // Resize the WebView viewport so fixed HTML controls stay inside system bars.
+    FrameLayout root = new FrameLayout(this);
+    root.setBackgroundColor(0xfff6f6ee);
+    root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+    if (Build.VERSION.SDK_INT >= 30) {
+      getWindow().setDecorFitsSystemWindows(false);
+      root.setOnApplyWindowInsetsListener((v, w) -> {
+        android.graphics.Insets safe = w.getInsets(
+            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+            | WindowInsets.Type.ime());
+        v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+        return WindowInsets.CONSUMED;
+      });
+    }
+    web.getSettings().setJavaScriptEnabled(true);
+    web.getSettings().setAllowFileAccess(false);
+    web.getSettings().setAllowContentAccess(false);
+    web.getSettings().setBlockNetworkLoads(true);
+    web.setWebViewClient(new WebViewClient() {
+      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+        return true;
+      }
+    });
+    web.addJavascriptInterface(new Bridge(), "Native");
+    setContentView(root);
+    if (Build.VERSION.SDK_INT >= 30) {
+      getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+      getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+      int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+          | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+      getWindow().getInsetsController().setSystemBarsAppearance(light, light);
+      root.requestApplyInsets();
+    }
+    web.loadUrl("file:///android_asset/index.html");
+  }
+  void say(String text, String name) {
+    pending = text;
+    selected = name;
+    speech.stop();
+    if (!ready || text.isEmpty() || voices.isEmpty())
+      return;
+    Voice v = voices.get(name);
+    if (speech.setVoice(v == null ? voices.values().iterator().next() : v) == 0)
+      speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "coach");
+  }
+  public class Bridge {
+    @JavascriptInterface public void checkUpdates() { runOnUiThread(updates::checkNow); }
+    @JavascriptInterface public boolean automatic() { return updates.automatic(); }
+    @JavascriptInterface public void setAutomatic(boolean on) {
+      runOnUiThread(() -> updates.automatic(on));
+    }
+    @JavascriptInterface
+    public void exitApp() {
+      runOnUiThread(() -> moveTaskToBack(true));
+    }
+    @JavascriptInterface
+    public String load() {
+      // Keep each row below Android's CursorWindow limit for long histories.
+      try (android.database.Cursor c = db.rawQuery(
+          "WITH RECURSIVE chunks(pos) AS (SELECT 1 UNION ALL SELECT pos+64000 FROM chunks WHERE pos+64000 <= (SELECT length(data) FROM state WHERE id=1)) SELECT substr(data,pos,64000) FROM state,chunks WHERE id=1 ORDER BY pos", null)) {
+        StringBuilder result = new StringBuilder();
+        while (c.moveToNext()) result.append(c.getString(0));
+        return result.length()==0 ? "null" : result.toString();
+      }
+    }
+    @JavascriptInterface
+    public boolean save(String json) {
+      try {
+        db.execSQL("INSERT OR REPLACE INTO state VALUES(1,?)",
+                   new Object[] {json});
+        return true;
+      } catch (SQLiteException e) {
+        return false;
+      }
+    }
+    @JavascriptInterface
+    public String list() {
+      return ready ? new JSONArray(voices.keySet()).toString() : "null";
+    }
+    @JavascriptInterface
+    public void voice(String t, String n) {
+      runOnUiThread(() -> say(t, n));
+    }
+    @JavascriptInterface
+    public void awake(boolean on) {
+      runOnUiThread(() -> { updates.workout(on); web.setKeepScreenOn(on); });
+    }
+    @JavascriptInterface
+    public boolean greet() {
+      boolean g = greeting;
+      greeting = false;
+      return g;
+    }
+    @JavascriptInterface
+    public boolean enabled() {
+      return getSystemService(NotificationManager.class)
+          .areNotificationsEnabled();
+    }
+    @JavascriptInterface
+    public void alarm(String time, String days) {
+      runOnUiThread(() -> {
+        if (!days.isEmpty() && Build.VERSION.SDK_INT >= 33 && !enabled())
+          requestPermissions(
+              new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
+        Reminder.prefs(Main.this)
+            .edit()
+            .putString("time", time)
+            .putString("days", days)
+            .putLong("start", java.time.LocalDate.now().toEpochDay())
+            .apply();
+        Reminder.schedule(Main.this);
+      });
+    }
+  }
+  void js(String code) { web.evaluateJavascript(code, null); }
+  public void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    if ("practice".equals(i.getAction()))
+      js("window.invite && invite()");
+  }
+  public void onBackPressed() {
+    js("if(!window.back || !back()) Native.exitApp()");
+  }
+  public void onResume() {
+    super.onResume();
+    updates.resume();
+  }
+  public void onPause() {
+    updates.pause();
+    js("window.suspendWorkout && suspendWorkout()");
+    speech.stop();
+    super.onPause();
+  }
+  public void onDestroy() {
+    speech.shutdown();
+    web.destroy();
+    db.close();
+    super.onDestroy();
+  }
+}
