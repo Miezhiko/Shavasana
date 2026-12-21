@@ -18,6 +18,8 @@ p {
   margin: 0 0 14px;
 }
 h1 {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   font-size: 30px;
   letter-spacing: -1px;
 }

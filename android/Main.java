@@ -18,6 +18,14 @@ public class Main extends Activity {
   TextToSpeech speech;
   final Map<String, Voice> voices = new TreeMap<>();
   String pending, selected;
+  float volume, speechRate;
+  int utterance;
+  void completed(String id) {
+    runOnUiThread(() -> {
+      if (!isDestroyed() && Integer.toString(utterance).equals(id))
+        js("speechDone(" + utterance + ")");
+    });
+  }
   volatile boolean ready;
   boolean greeting;
   public void onCreate(Bundle b) {
@@ -26,6 +34,7 @@ public class Main extends Activity {
     db.execSQL(
         "CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,data TEXT)");
     greeting = "practice".equals(getIntent().getAction());
+    if (greeting) Reminder.acknowledge(this);
     speech =
         new TextToSpeech(this, status -> runOnUiThread(() -> {
                            if (status == 0 && speech.getVoices() != null)
@@ -36,8 +45,13 @@ public class Main extends Activity {
                                  voices.put(v.getName(), v);
                            ready = true;
                            if (pending != null)
-                             say(pending, selected);
+                             say(pending, selected, volume, utterance, speechRate);
                          }));
+    speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+      public void onStart(String id) {}
+      public void onDone(String id) { completed(id); }
+      public void onError(String id) { completed(id); }
+    });
     updates = new UpdateChecker(this, getSharedPreferences("updates", 0));
     web = new WebView(this);
     web.setWebChromeClient(new WebChromeClient());
@@ -76,17 +90,34 @@ public class Main extends Activity {
     }
     web.loadUrl("file:///android_asset/index.html");
   }
-  void say(String text, String name) {
+  void say(String text, String name, float level, int token, float rate) {
     pending = text;
     selected = name;
+    volume = level;
+    speechRate = rate;
+    utterance = token;
+    if (!ready) return;
     speech.stop();
-    if (!ready || text.isEmpty() || voices.isEmpty())
-      return;
+    if (text.isEmpty()) return;
+    speech.setSpeechRate(rate);
+    String id = Integer.toString(token);
     Voice v = voices.get(name);
-    if (speech.setVoice(v == null ? voices.values().iterator().next() : v) == 0)
-      speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "coach");
+    Bundle options = new Bundle();
+    options.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, level);
+    if (voices.isEmpty() ||
+        speech.setVoice(v == null ? voices.values().iterator().next() : v) != TextToSpeech.SUCCESS ||
+        speech.speak(text, TextToSpeech.QUEUE_FLUSH, options, id) != TextToSpeech.SUCCESS)
+      completed(id);
+  }
+  private final LibraryFiles.Exchange files = new LibraryFiles.Exchange(this);
+  @Override protected void onActivityResult(int request, int status, Intent data) {
+    super.onActivityResult(request,status,data);
+    files.result(request,status,data);
   }
   public class Bridge {
+    @JavascriptInterface public void exportLibrary(String json, boolean share) { files.export(json, share); }
+    @JavascriptInterface public void openLibrary() { files.open(); }
+    @JavascriptInterface public String takeLibrary() { return files.take(); }
     @JavascriptInterface public void checkUpdates() { runOnUiThread(updates::checkNow); }
     @JavascriptInterface public boolean automatic() { return updates.automatic(); }
     @JavascriptInterface public void setAutomatic(boolean on) {
@@ -121,12 +152,12 @@ public class Main extends Activity {
       return ready ? new JSONArray(voices.keySet()).toString() : "null";
     }
     @JavascriptInterface
-    public void voice(String t, String n) {
-      runOnUiThread(() -> say(t, n));
+    public void voice(String t, String n, float level, int token, float rate) {
+      runOnUiThread(() -> say(t, n, level, token, rate));
     }
     @JavascriptInterface
     public void awake(boolean on) {
-      runOnUiThread(() -> { updates.workout(on); web.setKeepScreenOn(on); });
+      runOnUiThread(() -> { if (on) Reminder.acknowledge(Main.this); updates.workout(on); web.setKeepScreenOn(on); });
     }
     @JavascriptInterface
     public boolean greet() {
@@ -151,6 +182,7 @@ public class Main extends Activity {
             .putString("days", days)
             .putLong("start", java.time.LocalDate.now().toEpochDay())
             .apply();
+        Reminder.acknowledge(Main.this);
         Reminder.schedule(Main.this);
       });
     }
@@ -158,8 +190,10 @@ public class Main extends Activity {
   void js(String code) { web.evaluateJavascript(code, null); }
   public void onNewIntent(Intent i) {
     super.onNewIntent(i);
-    if ("practice".equals(i.getAction()))
+    if ("practice".equals(i.getAction())) {
+      Reminder.acknowledge(this);
       js("window.invite && invite()");
+    }
   }
   public void onBackPressed() {
     js("if(!window.back || !back()) Native.exitApp()");

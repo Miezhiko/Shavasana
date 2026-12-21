@@ -2,6 +2,16 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 eval(fs.readFileSync('android/assets/domain.js','utf8')+`
 const pool=initial().exercises
+const copy=parseExercises(JSON.stringify(pool.map(portable)))
+assert.deepEqual(copy.map(portable),pool.map(portable))
+const incomplete=portable(pool[0])
+delete incomplete.description
+const downloaded=parseExercises(JSON.stringify([incomplete]))[0]
+assert.equal(downloaded.description,"")
+assert(downloaded.imported && !downloaded.is_custom)
+assert.equal(additions(pool,copy).length,0)
+assert.equal(additions([],copy.concat(copy)).length,pool.length)
+assert.throws(()=>parseExercises(JSON.stringify([portable(pool[0]),{}])))
 assert.equal(total([{v:8,reps:true,both:true}]),184)
 for(let minutes=5;minutes<=60;minutes++){
  let seconds=minutes*(minutes<=10?60:20)

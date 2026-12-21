@@ -22,7 +22,15 @@ try {
   click("Создать практику");
   fill("name", "Тест");
   click("Добавить упражнение");
+  fill("focus", 1);
+  fill("block", 1);
+  fill("search", "Повороты");
   click("Добавить");
+  click("Добавить упражнение");
+  expect(
+    val("focus") === "1" && val("block") === "1" && val("search") === "Повороты"
+  );
+  click("Вернуться к практике");
   fill("n0", 15);
   click("Сохранить практику");
   expect(total(plans[0].list) === 150);

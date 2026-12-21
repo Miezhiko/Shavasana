@@ -197,7 +197,10 @@ function initial() {
   };
 }
 const duration = e => e.v * (e.reps ? 4 : 1) * (e.both ? 2 : 1);
-const total = list => 120 + list.reduce((n, e) => n + duration(e), 0);
+const total = (list, restMinutes = 2, gapSeconds = 0) =>
+  restMinutes * 60 +
+  Math.max(0, list.length - 1) * gapSeconds +
+  list.reduce((n, e) => n + duration(e), 0);
 function pick(pool, b, seconds, focus) {
   let all = pool.filter(e => e.b === b && !e.blocked && duration(e) <= seconds);
   let reach = [true];
@@ -247,39 +250,55 @@ function progress(g, h, today = day()) {
   };
 }
 
+const blockCodes = ["warmup", "main", "cooldown"];
+const focusCodes = [
+  "neck",
+  "arms",
+  "shoulders",
+  "back",
+  "legs",
+  "stretch",
+  "abs",
+  "breathing"
+];
+function portable(e) {
+  return {
+    name: e.name,
+    description: e.description,
+    block_type: blockCodes[e.b],
+    focus: e.f.map(i => focusCodes[i]).sort(),
+    metric_type: e.reps ? "reps" : "time",
+    metric_value: e.v,
+    sides: e.both ? "both_sides" : "one_side"
+  };
+}
+function additions(existing, rows) {
+  const key = e => JSON.stringify(portable(e));
+  const seen = new Set(existing.map(key));
+  return rows.filter(e => {
+    const id = key(e);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
 function parseExercises(json) {
   let rows = JSON.parse(json);
-  if (!Array.isArray(rows) || !rows.length || rows.length > 200)
-    throw Error("Ожидается массив из 1–200 упражнений");
+  if (!Array.isArray(rows) || !rows.length || rows.length > 5000)
+    throw Error("Ожидается массив из 1–5000 упражнений");
   return rows.map((x, i) => {
     let error = () => {
       throw Error("Проверьте поля упражнения № " + (i + 1));
     };
     if (!x || !Array.isArray(x.focus) || !x.focus.length) error();
-    let { name, description, metric_value: v } = x,
-      b = ["warmup", "main", "cooldown"].indexOf(x.block_type);
-    let f = Array.from(
-      new Set(
-        x.focus.map(a =>
-          [
-            "neck",
-            "arms",
-            "shoulders",
-            "back",
-            "legs",
-            "stretch",
-            "abs",
-            "breathing"
-          ].indexOf(a)
-        )
-      )
-    );
+    let { name, description = "", metric_value: v } = x,
+      b = blockCodes.indexOf(x.block_type);
+    let f = [...new Set(x.focus.map(a => focusCodes.indexOf(a)))];
     if (
       typeof name !== "string" ||
       !name.trim() ||
       name.length > 90 ||
       typeof description !== "string" ||
-      !description.trim() ||
       description.length > 600 ||
       b < 0 ||
       f.includes(-1) ||
@@ -300,7 +319,8 @@ function parseExercises(json) {
       reps: x.metric_type === "reps",
       both: x.sides === "both_sides",
       blocked: false,
-      is_custom: true
+      imported: true,
+      is_custom: false
     };
   });
 }
