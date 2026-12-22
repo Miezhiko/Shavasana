@@ -18,6 +18,22 @@ try {
     run.end = 0;
     tick();
   }
+  document.body.style.maxWidth = "360px";
+  $("nav").style.maxWidth = "360px";
+  expect(!document.body.innerText.includes("Библиотека упражнений"));
+  if (document.documentElement.scrollHeight > innerHeight)
+    throw Error(
+      [
+        innerWidth,
+        innerHeight,
+        document.documentElement.scrollHeight,
+        $(".grid").getBoundingClientRect().bottom
+      ].join(",")
+    );
+  expect(
+    $(".grid").getBoundingClientRect().bottom <=
+      $("nav").getBoundingClientRect().top
+  );
   click("Выбрать практику");
   click("Создать практику");
   fill("name", "Тест");
@@ -95,7 +111,8 @@ try {
   for (let i = 0; i < 100 && run; i++) nextStep();
   expect(!run && sessions[3].seconds === 1020);
   home();
-  click("Библиотека упражнений");
+  click("Практики");
+  click("Упражнения · 25");
   click("Новое упражнение");
   fill("name", "Мой поврот");
   fill("desc", "Поверните голву");

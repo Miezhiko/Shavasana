@@ -177,8 +177,7 @@ function home() {
       primary("Начать тренировку", generate) +
       btn("Выбрать практику", library) +
       card(title("Последние 7 дней") + calendar(day() - 6, 7, 0, true)) +
-      goalCards(false) +
-      btn("Библиотека упражнений", () => catalog())
+      goalCards(false)
   );
 }
 function library() {
@@ -1245,7 +1244,7 @@ function finish(early = false, progress = workoutProgress(run)) {
     () => stats(day())
   );
 }
-const defaultGreeting = "Привет! Пора делать практику. Готов?";
+const defaultGreeting = "Привет! Пора делать практику. Готова?";
 function invite(slot = 0) {
   if (run) return;
   invitedSlot = slot;
@@ -1713,15 +1712,12 @@ function settings() {
             invite();
           })
       ) +
-      btn("Упражнения", () => catalog()) +
-      btn("Практики", library) +
-      btn("Цели", stats) +
       (native
         ? card(
             title("Обновления") +
               check(
                 "automatic",
-                "Проверять обновления на GitHub",
+                "Проверять обновления",
                 native.automatic()
               ) +
               btn("Проверить обновления", () => native.checkUpdates())
