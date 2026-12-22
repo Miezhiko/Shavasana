@@ -34,8 +34,28 @@ try {
     $(".grid").getBoundingClientRect().bottom <=
       $("nav").getBoundingClientRect().top
   );
-  expect($(".moon").getBoundingClientRect().bottom <= $("nav").getBoundingClientRect().top);
+  expect(
+    $(".moon").getBoundingClientRect().bottom <=
+      $("nav").getBoundingClientRect().top
+  );
+  expect(
+    $(".breath").getBoundingClientRect().bottom <=
+      $("nav").getBoundingClientRect().top
+  );
+  expect(!breathing);
+  $(".breath").click();
+  expect(breathing && $(".breath b").textContent === "Вдох");
+  $(".breath").click();
+  expect(!breathing);
+  click("Настройки");
+  fill("hold", 0);
+  fill("cycles", 3);
+  click("Сохранить ритм");
+  click("Сегодня");
+  expect(!breathing && $(".breath small").textContent.includes("0:30"));
+  $(".breath").click();
   click("Выбрать практику");
+  expect(!breathing);
   click("Создать практику");
   fill("name", "Тест");
   click("Добавить упражнение");

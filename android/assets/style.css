@@ -295,3 +295,113 @@ main:has(.work) {
   .moon { padding: 3px 10px; font-size: 15px; }
   .moon svg { width: 26px; }
 }
+input[type="range"] { touch-action: pan-y pinch-zoom; }
+
+.breath {
+  --size: .64;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: linear-gradient(110deg,#154b50,#19675e);
+  color: white;
+  padding: 5px 18px 5px 10px;
+  border-radius: 21px;
+  margin: 10px 0 0;
+  text-align: left;
+}
+.bubble {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #fff1;
+  border-radius: 50%;
+}
+.bubble i {
+  width: 84%;
+  height: 84%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 24%,#fffde9,#aeefd8 33%,#54b8ac 76%,#c9fce9);
+  box-shadow: 0 0 12px #9affe466;
+  transform: scale(calc(.36 + .64 * var(--size)));
+}
+.bubble svg { position:absolute; inset:0; width:100%; transform:rotate(-90deg) }
+.bubble circle {
+  fill:none;
+  stroke:#ffdf99;
+  stroke-width:3;
+  stroke-dasharray:100;
+  stroke-dashoffset:100;
+}
+.breath:not(.running) svg { visibility:hidden }
+.breathText { flex:1; line-height:1.25 }
+.breathText small { display:block; color:#d0f1e7; font-weight:400; font-size:14px }
+.breathWave {
+  display:none;
+  margin-top:5px;
+  height:4px;
+  background:#ffffff30;
+  border-radius:5px;
+}
+.running .breathWave { display:block }
+.breathWave::before {
+  content:"";
+  display:block;
+  height:100%;
+  background:#b5f3dc;
+  border-radius:inherit;
+  transform:scaleX(var(--size));
+}
+.breathControl {
+  width:34px;
+  height:34px;
+  border:1px solid #b5f3dc90;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+}
+.breathControl::before {
+  content:"";
+  margin-left:3px;
+  border:7px solid transparent;
+  border-left:11px solid white;
+  border-right:0;
+}
+.running .breathControl::before {
+  margin:0;
+  border:0;
+  border-radius:2px;
+  width:12px;
+  height:12px;
+  background:white;
+}
+label:has(#hold) { flex:1.4; }
+@media (max-height: 850px) {
+  main:has(.hero) { padding-block: 10px 74px }
+  main:has(.hero) section { margin-block:7px; padding-block:10px }
+  .hero .big { margin-block:4px; font-size:52px }
+  .breath { margin-top:7px; padding-block:4px }
+  .bubble { width:54px; height:54px }
+}
+@media (max-height: 710px) {
+  main:has(.hero) { padding-block: 6px 70px }
+  main:has(.hero) section { margin-block:5px; padding-block:6px }
+  .hero div { font-size:15px }
+  .hero .big { margin:0 6px 0 0; display:inline; font-size:38px }
+  .hero .big::before { content:"";display:block }
+  main:has(.hero) h1 {font-size:25px;margin-bottom:0}
+  main:has(.hero) h2 {font-size:18px;margin-bottom:0}
+  main:has(.hero) .grid span {padding:0}
+  main:has(.hero) .grid button {margin:0}
+  .breath { margin-top:5px }
+  .bubble { width:48px; height:48px }
+}
+@media (min-height: 851px) {
+  main:has(.hero) { padding-bottom: 78px; }
+  .hero .big { margin-top: 8px; }
+}
+@media (min-height: 711px) and (max-height: 740px) {
+  main:has(.hero) .grid button { margin: 0; }
+}

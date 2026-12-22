@@ -44,6 +44,9 @@ window.Native = {
   alarm(slot, time, days, plan, name) {
     this.alarms[slot] = { time, days, plan, name };
   },
+  breathAwake(on) {
+    this.breathActive = on;
+  },
   awake(on, id, manual) {
     if (on) this.started = { id, manual };
   },

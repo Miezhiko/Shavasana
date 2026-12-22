@@ -363,15 +363,59 @@ function moonPhase(now = Date.now()) {
   const d = 297.8502 + 12.19074912 * days;
   const m = 357.5291 + 0.98560028 * days;
   const l = 134.9634 + 13.06499295 * days;
-  const angle = d + 6.289 * sin(l) - 2.1 * sin(m) +
-    1.274 * sin(2*d-l) + 0.658 * sin(2*d) + 0.214 * sin(2*l) +
+  const angle =
+    d +
+    6.289 * sin(l) -
+    2.1 * sin(m) +
+    1.274 * sin(2 * d - l) +
+    0.658 * sin(2 * d) +
+    0.214 * sin(2 * l) +
     0.11 * sin(d);
   const phase = ((angle % 360) + 360) % 360;
   const distance = Math.abs(phase - 180);
-  const name = distance > 174 ? "Новолуние" :
-    distance < 6 ? "Полнолуние" :
-    Math.abs(phase - 90) < 6 ? "Первая четверть" :
-    Math.abs(phase - 270) < 6 ? "Последняя четверть" :
-    phase < 180 ? "Растущая Луна" : "Убывающая Луна";
-  return { name, waxing: phase < 180, fraction: (1 - Math.cos(phase * rad)) / 2 };
+  const name =
+    distance > 174
+      ? "Новолуние"
+      : distance < 6
+      ? "Полнолуние"
+      : Math.abs(phase - 90) < 6
+      ? "Первая четверть"
+      : Math.abs(phase - 270) < 6
+      ? "Последняя четверть"
+      : phase < 180
+      ? "Растущая Луна"
+      : "Убывающая Луна";
+  return {
+    name,
+    waxing: phase < 180,
+    fraction: (1 - Math.cos(phase * rad)) / 2
+  };
+}
+
+const defaultBreath = { inhale: 4, hold: 2, exhale: 6, cycles: 5 };
+function validBreath(b) {
+  return (
+    !!b &&
+    ["inhale", "hold", "exhale", "cycles"].every(
+      k =>
+        Number.isInteger(b[k]) &&
+        b[k] >= (k === "hold" ? 0 : 1) &&
+        b[k] <= (k === "cycles" ? 30 : 15)
+    )
+  );
+}
+function breathFrame(b, elapsed) {
+  const length = b.inhale + b.hold + b.exhale;
+  const cycle = Math.floor(elapsed / length);
+  if (cycle >= b.cycles) return null;
+  const t = elapsed - cycle * length;
+  const phase = t < b.inhale ? 0 : t < b.inhale + b.hold ? 1 : 2;
+  const fraction =
+    phase === 0 ? t / b.inhale : phase === 1 ? 1 : (length - t) / b.exhale;
+  return {
+    cycle: cycle + 1,
+    phase,
+    size: (1 - Math.cos(Math.PI * fraction)) / 2,
+    holdLeft: phase === 1 ? (b.inhale + b.hold - t) / b.hold : 0
+  };
 }

@@ -113,6 +113,7 @@ const icons = [
   "M3 7H21M3 17H21M8 4V10M16 14V20"
 ];
 function page(t, name, render, prev) {
+  stopBreath();
   stopPreview();
   actions = [];
   tab = t;
@@ -188,6 +189,100 @@ function refreshMoon() {
 document.addEventListener("visibilitychange", refreshMoon);
 setInterval(refreshMoon, 600000);
 
+let breathing = null;
+function breathButton() {
+  return btn(
+    '<span class="bubble" aria-hidden="true"><i></i><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="28" pathLength="100"/></svg></span>' +
+      '<span class="breathText"><b aria-live="polite"></b><small></small><span class="breathWave" aria-hidden="true"></span></span>' +
+      '<span class="breathControl" aria-hidden="true"></span>',
+    toggleBreath,
+    "breath"
+  );
+}
+function resetBreath(completed = false) {
+  const el = $(".breath");
+  if (!el) return;
+  const b = data.breath || defaultBreath;
+  el.classList.remove("running");
+  el.style.removeProperty("--size");
+  el.setAttribute("aria-label", "Начать дыхательное упражнение");
+  el.querySelector("b").textContent = completed ? "Готово" : "Дыхание";
+  el.querySelector("small").textContent = completed
+    ? "Повторить"
+    : "Начать · " + fmt((b.inhale + b.hold + b.exhale) * b.cycles);
+}
+function stopBreath(completed = false) {
+  if (!breathing) return;
+  cancelAnimationFrame(breathing.frame);
+  breathing = null;
+  if (native) native.breathAwake(false);
+  resetBreath(completed);
+}
+function toggleBreath() {
+  if (breathing) return stopBreath();
+  const el = $(".breath"),
+    b = data.breath || defaultBreath;
+  const label = el.querySelector("b"),
+    info = el.querySelector("small"),
+    ring = el.querySelector("circle");
+  const session = (breathing = { start: performance.now() });
+  if (native) native.breathAwake(true);
+  el.setAttribute("aria-label", "Остановить дыхательное упражнение");
+  el.classList.add("running");
+  function draw(now) {
+    if (session !== breathing) return;
+    const state = breathFrame(b, Math.max(0, now - session.start) / 1000);
+    if (!state) return stopBreath(true);
+    if (session.phase !== state.phase) {
+      session.phase = state.phase;
+      label.textContent = ["Вдох", "Задержка", "Выдох"][state.phase];
+      info.textContent = "Цикл " + state.cycle + " из " + b.cycles;
+    }
+    el.style.setProperty("--size", state.size.toFixed(4));
+    ring.style.strokeDashoffset = 100 * (1 - state.holdLeft);
+    session.frame = requestAnimationFrame(draw);
+  }
+  draw(session.start);
+}
+function breathSettings() {
+  const b = data.breath || defaultBreath;
+  return card(
+    title("Дыхательный таймер") +
+      "<small>Задайте комфортный ритм в секундах. Для дыхания без задержки поставьте 0.</small>" +
+      row(
+        field("inhale", "Вдох", b.inhale, "number"),
+        field("hold", "Задержка", b.hold, "number"),
+        field("exhale", "Выдох", b.exhale, "number")
+      ) +
+      field("cycles", "Количество циклов", b.cycles, "number") +
+      '<output id="breathTime"></output>' +
+      primary("Сохранить ритм", () => {
+        const rhythm = readRhythm();
+        if (!rhythm)
+          return toast(
+            "Вдох и выдох 1–15 с, задержка 0–15 с, циклы 1–30. Введите целые числа."
+          );
+        data.breath = rhythm;
+        save();
+        toast("Ритм сохранён");
+      })
+  );
+}
+function readRhythm() {
+  const b = {};
+  for (const key of Object.keys(defaultBreath)) {
+    if (!val(key)) return null;
+    b[key] = +val(key);
+  }
+  return validBreath(b) ? b : null;
+}
+function showBreathTime() {
+  const b = readRhythm();
+  $("#breathTime").textContent = b
+    ? "Всего · " + time((b.inhale + b.hold + b.exhale) * b.cycles)
+    : "";
+}
+
 function home() {
   invitedSlot = 0;
   page(
@@ -208,8 +303,10 @@ function home() {
       btn("Выбрать практику", library) +
       card(title("Последние 7 дней") + calendar(day() - 6, 7, 0, true)) +
       moonRow() +
+      breathButton() +
       goalCards(false)
   );
+  resetBreath();
 }
 function library() {
   page(
@@ -1196,6 +1293,7 @@ function pause() {
   display();
 }
 function suspendWorkout() {
+  stopBreath();
   stopPreview();
   if (run && !run.paused && $(".clock")) pause();
   else {
@@ -1668,6 +1766,7 @@ function settings() {
             toast("Настройки практики сохранены");
           })
       ) +
+      breathSettings() +
       card(
         title("Озвучивание") +
           check("voice", "Голос тренера", data.voice) +
@@ -1770,6 +1869,9 @@ function settings() {
           )
         : "")
   );
+  for (const key of Object.keys(defaultBreath))
+    $("#" + key).oninput = showBreathTime;
+  showBreathTime();
   function showLevels() {
     let n = +val("balance");
     $("#levels").innerHTML =
@@ -1782,11 +1884,19 @@ function settings() {
   }
   showLevels();
   $("#rate").oninput = () => ($("#rateLabel").textContent = val("rate") + "%");
-  $("#rate").onchange = tryVoice;
-  $("#soft").onchange = tryVoice;
   $("#balance").oninput = showLevels;
-  $("#balance").onchange = tryTogether;
-  if ($("#speaker")) $("#speaker").onchange = tryVoice;
+  // A range can jump on touch-down before Android recognises a vertical pan.
+  for (const slider of [$("#rate"), $("#balance")]) {
+    let previous;
+    slider.onpointerdown = () => {
+      previous = slider.value;
+    };
+    slider.onpointercancel = () => {
+      if (previous === undefined) return;
+      slider.value = previous;
+      slider.oninput();
+    };
+  }
   if (native) deviceOptions(data.track);
   $("#track").onchange = tryMusic;
   if (native)

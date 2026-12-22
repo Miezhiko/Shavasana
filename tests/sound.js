@@ -77,8 +77,22 @@ try {
   click("Сохранить");
   assert(item.both && ex.both, "sides");
   settings();
+  const beforeScroll = Native.last;
+  for (const slider of [$("#balance"), $("#rate")]) {
+    const value = slider.value;
+    slider.dispatchEvent(new PointerEvent("pointerdown"));
+    slider.value = 65;
+    slider.dispatchEvent(new Event("input"));
+    slider.dispatchEvent(new Event("change"));
+    slider.dispatchEvent(new PointerEvent("pointercancel"));
+    assert(slider.value === value, "scroll preserves slider value");
+  }
+  $("#soft").click();
+  $("#soft").click();
   change("balance", 25);
   change("speaker", 1);
+  assert(Native.last === beforeScroll, "settings do not start speech");
+  click("Послушать голос");
   assert(
     Native.last.rate === 0.85 &&
       Native.last.level === 0.25 * 0.85 &&
@@ -86,6 +100,8 @@ try {
     "voice preview"
   );
   change("rate", 75);
+  assert(Native.last.rate === 0.85, "rate change is silent");
+  click("Проба вместе");
   assert(Native.last.rate === 0.75, "slower preview");
   change("track", 1);
   assert(audio && previewing, "music preview");

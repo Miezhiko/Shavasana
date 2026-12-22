@@ -172,6 +172,10 @@ public class Main extends Activity {
       runOnUiThread(() -> say(t, n, level, token, rate));
     }
     @JavascriptInterface
+    public void breathAwake(boolean on) {
+      runOnUiThread(() -> { updates.workout(on); web.setKeepScreenOn(on); });
+    }
+    @JavascriptInterface
     public void awake(boolean on,String plan,boolean manual) {
       runOnUiThread(() -> { if (on && manual) Reminder.acknowledgeManual(Main.this,plan); updates.workout(on); web.setKeepScreenOn(on); });
     }

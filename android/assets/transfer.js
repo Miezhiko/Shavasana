@@ -209,6 +209,7 @@ function readProfile(file) {
   for (const k of ["soft", "metronome"])
     checkFile(p[k] === undefined || typeof p[k] === "boolean");
   checkFile(p.greeting === undefined || textValue(p.greeting, 240));
+  checkFile(p.breath===undefined || validBreath(p.breath));
   delete p.timings;
   if (p.track >= 4) p.track = 0;
   return p;
