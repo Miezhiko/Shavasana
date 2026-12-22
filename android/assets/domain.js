@@ -354,3 +354,24 @@ function parseExercises(json) {
     };
   });
 }
+
+// Approximate elongation from the main lunar and solar orbital terms, days from J2000.
+function moonPhase(now = Date.now()) {
+  const days = (now - Date.UTC(2000, 0, 1, 12)) / 86400000;
+  const rad = Math.PI / 180;
+  const sin = angle => Math.sin(angle * rad);
+  const d = 297.8502 + 12.19074912 * days;
+  const m = 357.5291 + 0.98560028 * days;
+  const l = 134.9634 + 13.06499295 * days;
+  const angle = d + 6.289 * sin(l) - 2.1 * sin(m) +
+    1.274 * sin(2*d-l) + 0.658 * sin(2*d) + 0.214 * sin(2*l) +
+    0.11 * sin(d);
+  const phase = ((angle % 360) + 360) % 360;
+  const distance = Math.abs(phase - 180);
+  const name = distance > 174 ? "Новолуние" :
+    distance < 6 ? "Полнолуние" :
+    Math.abs(phase - 90) < 6 ? "Первая четверть" :
+    Math.abs(phase - 270) < 6 ? "Последняя четверть" :
+    phase < 180 ? "Растущая Луна" : "Убывающая Луна";
+  return { name, waxing: phase < 180, fraction: (1 - Math.cos(phase * rad)) / 2 };
+}

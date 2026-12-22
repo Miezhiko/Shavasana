@@ -253,7 +253,7 @@ main:has(.work) {
 .exerciseMenu button:first-of-type { width: calc(100% - 48px); }
 .rule { font-size: 14px; margin-left: 10px; color: #146457; }
 
-@media (max-height: 760px) {
+@media (max-height: 805px) {
   main:has(.hero) {
     padding-block: 12px 78px;
   }
@@ -277,4 +277,21 @@ main:has(.work) {
   .hero .big {
     font-size: 48px;
   }
+}
+
+.moon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: #e2eee6;
+  font-size: 16px;
+}
+.moon svg { width: 32px; flex: none; }
+.moon span { margin-left: auto; color: #405e58; font-size: 14px; }
+@media (max-height: 805px) {
+  main:has(.hero) { padding-bottom: 74px; }
+  .moon { padding: 3px 10px; font-size: 15px; }
+  .moon svg { width: 26px; }
 }

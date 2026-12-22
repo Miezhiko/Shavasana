@@ -1,18 +1,18 @@
 const native = window.Native,
   $ = s => document.querySelector(s),
   val = id => $("#" + id).value.trim();
-const data =
+let data =
   JSON.parse(native ? native.load() : localStorage.lfk || "null") || initial();
 if (!data.speaker) data.speaker = defaultSpeaker;
-const { exercises, plans, history: sessions, goals, types } = data;
+let { exercises, plans, history: sessions, goals, types } = data;
 if (!data.reminders)
   data.reminders = [
     { time: data.time || "08:00", days: data.days || "", plan: "" },
     { time: "18:00", days: "", plan: "" }
   ];
 let invitedSlot = 0;
-function save() {
-  let json = JSON.stringify(data);
+function save(state = data) {
+  let json = JSON.stringify(state);
   if (native) {
     if (!native.save(json)) throw Error("Ошибка записи SQLite");
   } else localStorage.lfk = json;
@@ -158,6 +158,36 @@ function calendar(start, count, offset = 0, mini = false) {
     );
   return '<div class="grid">' + html + "</div>";
 }
+function moonRow() {
+  const { name, waxing, fraction } = moonPhase();
+  const radius = Math.abs(1 - 2 * fraction) * 14;
+  const limb =
+    "M16 2 A14 14 0 0 1 16 30 A" +
+    radius +
+    " 14 0 0 " +
+    (fraction > 0.5 ? 1 : 0) +
+    " 16 2Z";
+  return (
+    '<div class="moon"><svg aria-hidden="true" viewBox="0 0 32 32">' +
+    '<circle cx="16" cy="16" r="15" fill="#204e4b"/>' +
+    '<path fill="#ffdf99" transform="' +
+    (waxing ? "" : "translate(32 0) scale(-1 1)") +
+    '" d="' +
+    limb +
+    '"/></svg><b>' +
+    name +
+    "</b><span>Освещено " +
+    Math.round(fraction * 100) +
+    "%</span></div>"
+  );
+}
+function refreshMoon() {
+  const row = $(".moon");
+  if (row && !document.hidden) row.outerHTML = moonRow();
+}
+document.addEventListener("visibilitychange", refreshMoon);
+setInterval(refreshMoon, 600000);
+
 function home() {
   invitedSlot = 0;
   page(
@@ -177,6 +207,7 @@ function home() {
       primary("Начать тренировку", generate) +
       btn("Выбрать практику", library) +
       card(title("Последние 7 дней") + calendar(day() - 6, 7, 0, true)) +
+      moonRow() +
       goalCards(false)
   );
 }
@@ -187,6 +218,7 @@ function library() {
     () =>
       primary("Создать практику", () => editor({ name: "", list: [] })) +
       btn("Автогенерация", generate) +
+      (native ? btn("Импорт практики", () => openTransfer("practice")) : "") +
       btn("Упражнения · " + exercises.length, () => catalog()) +
       (plans.length
         ? plans
@@ -200,6 +232,9 @@ function library() {
                   primary("Начать", () =>
                     start(p.name, p.list, false, p.id, -1, false, p.shavasana)
                   ) +
+                  (native
+                    ? btn("Поделиться практикой", () => practiceExport(p))
+                    : "") +
                   row(
                     btn("Изменить", () =>
                       editor(JSON.parse(JSON.stringify(p)))
@@ -447,7 +482,8 @@ function syncPracticeReminder(p, enabled) {
     p.reminderTime || "12:00",
     enabled ? "1234567" : "",
     p.id,
-    p.name
+    p.name,
+    day()
   );
 }
 function editor(p) {
@@ -821,17 +857,26 @@ function audition(text, speaker, level, track = 0) {
 }
 let audio,
   devicePlaying = false;
-const DEVICE_TRACK = 4;
-function deviceMusicReady() {
+const DEVICE_TRACK = 4,
+  FOLDER_TRACK = 5;
+function deviceOptions(selected) {
+  const track = $("#track");
+  const file = native.musicName(),
+    folder = native.folderName();
+  track.options.length = 4;
+  if (file) track.add(new Option(file, String(DEVICE_TRACK)));
+  if (folder) track.add(new Option("Папка · " + folder, String(FOLDER_TRACK)));
+  track.value = String(selected);
+  if (track.selectedIndex < 0) track.value = "0";
+}
+function deviceMusicReady(folder = false) {
   const track = $("#track");
   if (!track || run) return;
-  const name = native.musicName();
-  if (!name) return;
-  track.options[DEVICE_TRACK] = new Option(name, String(DEVICE_TRACK));
-  track.value = String(DEVICE_TRACK);
+  deviceOptions(folder ? FOLDER_TRACK : DEVICE_TRACK);
   if (!document.hidden) track.onchange();
   toast(
-    "Файл скопирован. Нажмите «Сохранить звук», чтобы применять его на занятиях."
+    (folder ? "Папка выбрана. " : "Файл скопирован. ") +
+      "Нажмите «Сохранить звук»."
   );
 }
 function music(
@@ -841,9 +886,9 @@ function music(
   resume = false
 ) {
   silence();
-  if (track === DEVICE_TRACK && !rest) {
+  if ((track === DEVICE_TRACK || track === FOLDER_TRACK) && !rest) {
     if (native && level < 100) {
-      native.playMusic((100 - level) / 100, resume);
+      native.playMusic((100 - level) / 100, resume, track === FOLDER_TRACK);
       devicePlaying = true;
     }
     track = 0;
@@ -1291,7 +1336,7 @@ function invite(slot = 0) {
         }
         let e = pool[Math.floor(Math.random() * pool.length)],
           q =
-            "Ну ладно, тогда хотя бы шейкой поверти! Показать одно упражнение на " +
+            "Ну ладно, тогда хотя бы головой поверти! Показать одно упражнение на " +
             (e.both ? 60 : 30) +
             " секунд?";
         speak(q);
@@ -1573,15 +1618,14 @@ function reminderCard(r, index) {
         const plan = plans[+val("plan" + slot) - 1];
         Object.assign(r, { time, days, plan: plan ? plan.id : "" });
         save();
-        if (native) native.alarm(slot, time, days, r.plan, "");
+        if (native) native.alarm(slot, time, days, r.plan, "", day());
         toast("Напоминание " + slot + (days ? " сохранено" : " выключено"));
       })
   );
 }
 function settings() {
   const tracks = ["Выключена", "Рассвет", "Роща", "Тихая вода"];
-  const filename = native && native.musicName();
-  if (filename) tracks.push(filename);
+
   let voices = native ? JSON.parse(native.list()) : [];
   const chosenVoice = () =>
     $("#speaker") ? voices[+val("speaker")] : data.speaker;
@@ -1600,6 +1644,7 @@ function settings() {
     3,
     "Настройки",
     () =>
+      (native ? btn("Перенос профиля и практик", transferMenu) : "") +
       card(
         title("Настройки практики") +
           restChoice() +
@@ -1645,11 +1690,16 @@ function settings() {
           title("Музыка") +
           select("track", tracks, data.track) +
           (native
-            ? btn("Выбрать музыку с устройства", () => {
+            ? btn("Выбрать папку с музыкой", () => {
+                stopPreview();
+                native.chooseFolder();
+              }) +
+              "<small>Треки из папки играют в случайном порядке без копирования. Подпапки пропускаются.</small>" +
+              btn("Выбрать один аудиофайл", () => {
                 stopPreview();
                 native.chooseMusic();
               }) +
-              "<small>Файл заменит предыдущую копию в приложении. На Шавасане звучит тихая встроенная музыка.</small>"
+              "<small>Одиночный файл копируется в приложение. Для Шавасаны используется тихая встроенная музыка.</small>"
             : "") +
           btn("Послушать музыку", tryMusic) +
           '<label>Баланс звука<div id="levels" class="row"></div><input style="padding:0;accent-color:#146457" id="balance" type="range" min="0" max="100" value="' +
@@ -1715,11 +1765,7 @@ function settings() {
       (native
         ? card(
             title("Обновления") +
-              check(
-                "automatic",
-                "Проверять обновления",
-                native.automatic()
-              ) +
+              check("automatic", "Проверять обновления", native.automatic()) +
               btn("Проверить обновления", () => native.checkUpdates())
           )
         : "")
@@ -1741,6 +1787,7 @@ function settings() {
   $("#balance").oninput = showLevels;
   $("#balance").onchange = tryTogether;
   if ($("#speaker")) $("#speaker").onchange = tryVoice;
+  if (native) deviceOptions(data.track);
   $("#track").onchange = tryMusic;
   if (native)
     $("#automatic").onchange = e => native.setAutomatic(e.target.checked);
@@ -1761,7 +1808,11 @@ function exchange(draft) {
     const list = $("#mine").checked ? mine : exercises;
     if (!list.length) return toast("Нет своих упражнений");
     if (list.length > 5000) return toast("Можно передать до 5000 упражнений");
-    native.exportLibrary(JSON.stringify(list.map(portable)), share);
+    native.exportLibrary(
+      JSON.stringify(list.map(portable)),
+      share,
+      "exercises"
+    );
   }
   page(
     1,
@@ -1780,6 +1831,10 @@ function exchange(draft) {
 }
 function libraryFileReady() {
   const json = native.takeLibrary();
+  if (json !== null && $("#transferFile")) {
+    receiveTransfer(json, $("#transferFile").dataset.kind);
+    return;
+  }
   if (!$("#json") || json === null) return;
   $("#json").value = json.trim();
   $("#json").dispatchEvent(new Event("input"));
@@ -1821,4 +1876,212 @@ function bulk(draft) {
       $("#summary").textContent = val("json") ? "Проверьте формат файла" : "";
     }
   };
+}
+
+function practiceExport(p) {
+  function send(share) {
+    const file = practiceFile(p, exercises, defaultRest());
+    native.exportLibrary(JSON.stringify(file), share, "practice");
+  }
+  page(
+    1,
+    "Поделиться практикой",
+    () =>
+      card(
+        title(esc(p.name)) +
+          "<p>В файле будут упражнения с описаниями и подсказками, их порядок, длительность, повторения и Шавасана. Получатель использует свои интервалы отдыха.</p>" +
+          "<p>Личные настройки, напоминания и история останутся на устройстве.</p>" +
+          primary("Поделиться", () => send(true)) +
+          btn("Сохранить файл", () => send(false))
+      ) + btn("Назад", library),
+    library
+  );
+}
+
+function exportProfile(share) {
+  if (
+    share &&
+    !confirm(
+      "Файл содержит историю занятий, цели, приветствие и расписание. Передать личный профиль?"
+    )
+  )
+    return;
+  const file = profileFile(data);
+  file.profile.reminders = data.reminders.map((r, i) => ({
+    ...r,
+    start: native.alarmStart(i + 1)
+  }));
+  native.exportLibrary(JSON.stringify(file), share, "profile");
+}
+function transferMenu() {
+  page(
+    3,
+    "Перенос профиля и практик",
+    () =>
+      card(
+        title("Мой профиль") +
+          "<p>Сохраните файл на этом устройстве, перенесите его на другой телефон и выберите «Восстановить профиль».</p>" +
+          "<p>Копия содержит упражнения, практики, историю, достижения, цели, расписания и настройки занятий. Файл JSON не зашифрован. Храните его в надёжном месте.</p>" +
+          "<small>До 8 МБ. Музыку с устройства и системный голос при необходимости выберите заново.</small>" +
+          primary("Сохранить копию профиля", () => exportProfile(false)) +
+          btn("Передать профиль", () => exportProfile(true)) +
+          btn("Восстановить профиль", () => openTransfer("profile"))
+      ) +
+      card(
+        title("Отдельная практика") +
+          "<p>Чтобы отправить только занятие, откройте «Практики» и нажмите «Поделиться практикой».</p>" +
+          btn("Выбрать практику", library) +
+          btn("Импорт практики", () => openTransfer("practice"))
+      ) +
+      btn("Назад", settings),
+    settings
+  );
+}
+
+function openTransfer(kind) {
+  const profile = kind === "profile",
+    back = profile ? transferMenu : library;
+  page(
+    profile ? 3 : 1,
+    profile ? "Восстановить профиль" : "Импорт практики",
+    () =>
+      '<div id="transferFile" data-kind="' +
+      kind +
+      '">' +
+      (profile
+        ? "Выберите копию профиля Shavasana. Перед заменой данных вы увидите её содержимое."
+        : "Выберите файл практики Shavasana. Текущие занятия сохранятся.") +
+      "</div>" +
+      primary("Выбрать файл JSON", () => native.openLibrary()) +
+      btn("Назад", back),
+    back
+  );
+  native.openLibrary();
+}
+
+function receiveTransfer(json, kind) {
+  try {
+    const file = JSON.parse(json.trim());
+    if (kind === "practice") {
+      const { plan, added } = readPractice(file, exercises);
+      const duplicate = plans.some(
+        p =>
+          JSON.stringify(practiceFile(p, exercises, defaultRest())) ===
+          JSON.stringify(
+            practiceFile(plan, exercises.concat(added), defaultRest())
+          )
+      );
+      page(
+        1,
+        "Импорт практики",
+        () =>
+          card(
+            title(esc(plan.name)) +
+              summary(plan.list, plan.shavasana) +
+              "<p>Новых упражнений · " +
+              added.length +
+              "</p>" +
+              plan.list
+                .map(
+                  e =>
+                    "<details><summary>" +
+                    esc(e.name) +
+                    " · " +
+                    metric(e) +
+                    "</summary>" +
+                    esc(e.description) +
+                    "</details>"
+                )
+                .join("") +
+              (duplicate
+                ? "<p>Такая практика уже сохранена.</p>"
+                : primary("Добавить практику", () => {
+                    try {
+                      save({
+                        ...data,
+                        plans: [...plans, plan],
+                        exercises: [...added, ...exercises]
+                      });
+                    } catch (e) {
+                      return toast("Не удалось сохранить практику");
+                    }
+                    exercises.unshift(...added);
+                    plans.push(plan);
+                    library();
+                    toast("Практика добавлена");
+                  }))
+          ) + btn("Назад", library),
+        library
+      );
+      return;
+    }
+    const p = readProfile(file);
+    const counts = x =>
+      "Практик · " +
+      x.plans.length +
+      "<br>Упражнений · " +
+      x.exercises.length +
+      "<br>Занятий · " +
+      x.history.length +
+      "<br>Целей · " +
+      x.goals.length;
+    page(
+      3,
+      "Восстановить профиль",
+      () =>
+        card(title("На устройстве") + counts(data)) +
+        card(
+          title("В файле") +
+            counts(p) +
+            "<p>Данные на устройстве и расписание будут заменены. Восстанавливайте только собственную копию.</p>" +
+            btn("Сохранить текущий профиль", () => exportProfile(false)) +
+            btn(
+              "Заменить профиль",
+              () => {
+                if (!confirm("Заменить все текущие данные профилем из файла?"))
+                  return;
+                restoreProfile(p);
+              },
+              "warn"
+            )
+        ) +
+        btn("Отмена", transferMenu),
+      transferMenu
+    );
+  } catch (error) {
+    toast(
+      "Не удалось прочитать " +
+        (kind === "profile" ? "профиль" : "практику") +
+        ". Проверьте тип файла и его содержимое."
+    );
+  }
+}
+function restoreProfile(p) {
+  const previousPlans = plans;
+  try {
+    save(p);
+  } catch (error) {
+    return toast("Ошибка записи. Текущий профиль сохранён.");
+  }
+  data = p;
+  ({ exercises, plans, history: sessions, goals, types } = data);
+  timings.clear();
+  kind = 0;
+  autoRest = undefined;
+  for (const plan of previousPlans)
+    if (plan.reminderTime) syncPracticeReminder(plan, false);
+  data.reminders.forEach((r, i) =>
+    native.alarm(
+      i + 1,
+      r.time,
+      r.days,
+      r.plan || "",
+      "",
+      r.start === undefined ? day() : r.start
+    )
+  );
+  for (const plan of plans)
+    if (plan.reminderTime) syncPracticeReminder(plan, true);
+  home();
+  toast("Профиль восстановлен");
 }

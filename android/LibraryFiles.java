@@ -17,7 +17,9 @@ import java.util.UUID;
 public final class LibraryFiles extends ContentProvider {
   private static final String AUTHORITY = "ru.lfk.local.library";
   private static final String MIME = "application/json";
-  private static final String NAME = "shavasana-exercises.json";
+  private static String filename(String kind) {
+    return "shavasana-" + kind + ".json";
+  }
   private static final int OPEN = 51, SAVE = 52, LIMIT = 8 * 1024 * 1024;
   private static final String PREFIX = "exercises-";
 
@@ -27,7 +29,7 @@ public final class LibraryFiles extends ContentProvider {
 
   private File resolve(Uri uri) {
     String id = uri.getLastPathSegment();
-    if (id == null || !id.matches("[a-f0-9-]{36}"))
+    if (id == null || !id.matches("(practice|exercises|profile)_[a-f0-9-]{36}"))
       throw new IllegalArgumentException();
     return snapshot(getContext(), id);
   }
@@ -50,7 +52,7 @@ public final class LibraryFiles extends ContentProvider {
     MatrixCursor.RowBuilder row = result.newRow();
     for (String col : columns) {
       if (OpenableColumns.DISPLAY_NAME.equals(col))
-        row.add(NAME);
+        row.add(filename(uri.getLastPathSegment().split("_")[0]));
       else if (OpenableColumns.SIZE.equals(col))
         row.add(resolve(uri).length());
       else
@@ -81,7 +83,9 @@ public final class LibraryFiles extends ContentProvider {
           () -> Toast.makeText(app, text, Toast.LENGTH_LONG).show());
     }
 
-    void export(String json, boolean share) {
+    void export(String json, boolean share,String kind) {
+      if(!kind.matches("practice|exercises|profile"))return;
+      String name=filename(kind);
       byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
       if (bytes.length > LIMIT) {
         notifyUser("Файл больше 8 МБ");
@@ -92,26 +96,26 @@ public final class LibraryFiles extends ContentProvider {
         launch(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                    .addCategory(Intent.CATEGORY_OPENABLE)
                    .setType(MIME)
-                   .putExtra(Intent.EXTRA_TITLE, NAME),
+                   .putExtra(Intent.EXTRA_TITLE, name),
                SAVE);
         return;
       }
       try {
         File[] old = app.getCacheDir().listFiles(
-            (dir, name) -> name.startsWith(PREFIX) && name.endsWith(".json"));
+            (dir, entry) -> entry.startsWith(PREFIX) && entry.endsWith(".json"));
         if (old != null)
           for (File f : old)
             if (System.currentTimeMillis() - f.lastModified() > 86400000L)
               f.delete();
-        String token = UUID.randomUUID().toString();
+        String token = kind+"_"+UUID.randomUUID().toString();
         Files.write(snapshot(app, token).toPath(), bytes);
         Uri uri = Uri.parse("content://" + AUTHORITY + "/" + token);
         Intent send = new Intent(Intent.ACTION_SEND)
                           .setType(MIME)
                           .putExtra(Intent.EXTRA_STREAM, uri)
                           .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        send.setClipData(ClipData.newUri(app.getContentResolver(), NAME, uri));
-        launch(Intent.createChooser(send, "Поделиться упражнениями"), -1);
+        send.setClipData(ClipData.newUri(app.getContentResolver(), name, uri));
+        launch(Intent.createChooser(send, "Поделиться файлом"), -1);
       } catch (IOException e) {
         notifyUser("Не удалось подготовить файл");
       }

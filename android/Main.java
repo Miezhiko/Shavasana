@@ -117,18 +117,21 @@ public class Main extends Activity {
   @Override protected void onActivityResult(int request, int status, Intent data) {
     super.onActivityResult(request,status,data);
     if (request == DeviceMusic.PICK) deviceMusic.result(status,data);
+    else if(request==DeviceMusic.FOLDER) deviceMusic.folderResult(status,data);
     else files.result(request,status,data);
   }
   public class Bridge {
+    @JavascriptInterface public void chooseFolder() { runOnUiThread(deviceMusic::chooseFolder); }
+    @JavascriptInterface public String folderName() { return deviceMusic.folderName(); }
     @JavascriptInterface public void chooseMusic() { runOnUiThread(deviceMusic::choose); }
     @JavascriptInterface public String musicName() { return deviceMusic.name(); }
-    @JavascriptInterface public void playMusic(float level,boolean resume) {
-      runOnUiThread(() -> deviceMusic.play(level,resume));
+    @JavascriptInterface public void playMusic(float level,boolean resume,boolean folder) {
+      runOnUiThread(() -> deviceMusic.play(level,resume,folder));
     }
     @JavascriptInterface public void stopMusic(boolean remember) {
       runOnUiThread(() -> deviceMusic.stop(remember));
     }
-    @JavascriptInterface public void exportLibrary(String json, boolean share) { files.export(json, share); }
+    @JavascriptInterface public void exportLibrary(String json, boolean share,String kind) { files.export(json, share,kind); }
     @JavascriptInterface public void openLibrary() { files.open(); }
     @JavascriptInterface public String takeLibrary() { return files.take(); }
     @JavascriptInterface public void checkUpdates() { runOnUiThread(updates::checkNow); }
@@ -184,11 +187,17 @@ public class Main extends Activity {
           .areNotificationsEnabled();
     }
     @JavascriptInterface
-    public void alarm(int slot,String time, String days,String plan,String name) {
+    public int alarmStart(int slot) {
+      return (int)Reminder.prefs(Main.this,slot).getLong("start",java.time.LocalDate.now().toEpochDay());
+    }
+    @JavascriptInterface
+    public void alarm(int slot,String time, String days,String plan,String name,int start) {
       runOnUiThread(() -> {
-        if (!days.isEmpty() && Build.VERSION.SDK_INT >= 33 && !enabled())
-          requestPermissions(
-              new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
+        if (!days.isEmpty() && Build.VERSION.SDK_INT >= 33 && !enabled() && !askingNotifications)
+          {
+            askingNotifications=true;
+            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
+          }
         Reminder.register(Main.this,slot,!days.isEmpty());
         Reminder.prefs(Main.this,slot)
             .edit()
@@ -196,13 +205,18 @@ public class Main extends Activity {
             .putString("plan",plan)
             .putString("time", time)
             .putString("days", days)
-            .putLong("start", java.time.LocalDate.now().toEpochDay())
+            .putLong("start",start)
             .apply();
         Reminder.acknowledge(Main.this,slot);
         Reminder.schedule(Main.this,slot);
         if(slot>2 && days.isEmpty())deleteSharedPreferences("alarm"+slot);
       });
     }
+  }
+  private boolean askingNotifications;
+  @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
+    super.onRequestPermissionsResult(code,permissions,results);
+    if(code==1)askingNotifications=false;
   }
   void js(String code) { web.evaluateJavascript(code, null); }
   public void onNewIntent(Intent i) {

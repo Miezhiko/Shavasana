@@ -34,6 +34,7 @@ try {
     $(".grid").getBoundingClientRect().bottom <=
       $("nav").getBoundingClientRect().top
   );
+  expect($(".moon").getBoundingClientRect().bottom <= $("nav").getBoundingClientRect().top);
   click("Выбрать практику");
   click("Создать практику");
   fill("name", "Тест");

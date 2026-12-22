@@ -1,5 +1,6 @@
 window.Native = {
-  exportLibrary(json, share) {
+  exportLibrary(json, share, kind) {
+    this.kind = kind;
     this.file = json;
     this.shared = share;
   },
@@ -16,8 +17,15 @@ window.Native = {
     this.filename = "Море & <Звёзды>.mp3";
     deviceMusicReady();
   },
-  playMusic(level, resume) {
-    this.playing = { level, resume };
+  folderName() {
+    return this.folder || "";
+  },
+  chooseFolder() {
+    this.folder = "Лес & <Вода>";
+    deviceMusicReady(true);
+  },
+  playMusic(level, resume, folder) {
+    this.playing = { level, resume, folder };
   },
   stopMusic(remember) {
     this.playing = null;
@@ -30,6 +38,9 @@ window.Native = {
   automatic: () => false,
   enabled: () => true,
   alarms: {},
+  alarmStart() {
+    return day();
+  },
   alarm(slot, time, days, plan, name) {
     this.alarms[slot] = { time, days, plan, name };
   },

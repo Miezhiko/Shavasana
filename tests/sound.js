@@ -319,7 +319,28 @@ try {
   );
   settings();
   change("balance", 30);
-  click("Выбрать музыку с устройства");
+  click("Выбрать папку с музыкой");
+  assert(
+    val("track") === "5" && Native.playing.folder && !Native.filename,
+    "folder without single file"
+  );
+  click("Сохранить звук");
+  settings();
+  assert(
+    val("track") === "5" &&
+      $("#track").selectedOptions[0].text.includes(Native.folder),
+    "saved folder"
+  );
+  start("Папка", [small], false, null, -1, false, 1);
+  assert(Native.playing.folder, "playlist started");
+  pause();
+  pause();
+  assert(Native.playing.resume && Native.playing.folder, "playlist resume");
+  expire();
+  assert(run.rest && !Native.playing, "playlist stopped for rest");
+  cleanup();
+  settings();
+  click("Выбрать один аудиофайл");
   assert(
     val("track") === "4" && Native.playing.level === 0.7,
     "device preview"
@@ -436,6 +457,52 @@ try {
   assert(
     common === JSON.stringify([Native.alarms[1], Native.alarms[2]]),
     "common schedules unchanged"
+  );
+  settings();
+  click("Перенос профиля и практик");
+  click("Сохранить копию профиля");
+  const profile = Native.file;
+  assert(Native.kind === "profile", "profile type");
+  const oldSize = plans.length;
+  library();
+  click("Поделиться практикой");
+  click("Поделиться");
+  assert(
+    Native.kind === "practice" && !Native.file.includes("history"),
+    "private practice"
+  );
+  const incoming = JSON.parse(Native.file);
+  incoming.name = "Занятие из файла";
+  Native.file = JSON.stringify(incoming);
+  library();
+  click("Импорт практики");
+  click("Добавить практику");
+  assert(plans.length === oldSize + 1, "practice imported");
+  click("Импорт практики");
+  assert(
+    document.body.innerText.includes("уже сохранена"),
+    "same plan ignored"
+  );
+  transferMenu();
+  Native.file = "{}";
+  click("Восстановить профиль");
+  assert(
+    plans.length === oldSize + 1 &&
+      !document.body.innerText.includes("Заменить профиль"),
+    "bad profile"
+  );
+  Native.file = profile;
+  click("Выбрать файл JSON");
+  window.confirm = () => false;
+  click("Заменить профиль");
+  assert(plans.length === oldSize + 1, "cancel restore");
+  window.confirm = () => true;
+  click("Заменить профиль");
+  window.confirm = oldConfirm;
+  assert(
+    plans.length === oldSize &&
+      sessions.length === JSON.parse(profile).profile.history.length,
+    "profile restored"
   );
   document.body.innerText = "SOUND_SUCCESS";
 } catch (err) {

@@ -1,6 +1,10 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 eval(fs.readFileSync('android/assets/domain.js','utf8')+`
+// https://aa.usno.navy.mil/api/moon/phases/year?year=2026
+assert.equal(moonPhase(Date.UTC(2026,11,17,5,42)).name,"Первая четверть")
+assert.equal(moonPhase(Date.UTC(2026,11,24,1,28)).name,"Полнолуние")
+assert.equal(moonPhase(Date.UTC(2026,11,30,18,59)).name,"Последняя четверть")
 const pool=initial().exercises
 const copy=parseExercises(JSON.stringify(pool.map(portable)))
 assert.deepEqual(copy.map(portable),pool.map(portable))
