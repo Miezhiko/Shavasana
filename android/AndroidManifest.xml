@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.lfk.local" android:versionCode="13" android:versionName="2026.12.22.13">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.lfk.local" android:versionCode="16" android:versionName="2026.12.22.16">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>

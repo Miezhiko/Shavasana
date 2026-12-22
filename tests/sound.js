@@ -317,6 +317,126 @@ try {
     !Native.alarms[2].days && Native.alarms[1].days === "1234567",
     "disable only second"
   );
+  settings();
+  change("balance", 30);
+  click("Выбрать музыку с устройства");
+  assert(
+    val("track") === "4" && Native.playing.level === 0.7,
+    "device preview"
+  );
+  click("Сохранить звук");
+  assert(!Native.playing && data.track === 4, "save device track");
+  settings();
+  assert(
+    $("#track").selectedOptions[0].text === Native.filename,
+    "device filename"
+  );
+  data.voice = false;
+  start("Музыка", [small], false, null, -1, false, 1);
+  assert(Native.playing && audio, "music with metronome");
+  pause();
+  assert(!Native.playing && Native.remember, "pause device track");
+  pause();
+  assert(Native.playing.resume, "resume device track");
+  expire();
+  assert(run.rest && !Native.playing && audio, "built-in rest music");
+  expire();
+  assert(!audio && !Native.playing, "stop all music");
+  data.voice = true;
+  catalog();
+  $("#custom").click();
+  $(".exerciseMenu summary").click();
+  click("Редактировать");
+  const hint = "Расслабьте плечи";
+  $("#hint").value = hint;
+  click("Прослушать подсказку");
+  assert(Native.last.text === hint, "hint preview");
+  click("Сохранить");
+  const edited = exercises.find(e => e.hint === hint);
+  assert(
+    edited &&
+      parseExercises(JSON.stringify([portable(edited)]))[0].hint === hint,
+    "hint roundtrip"
+  );
+  start("Подсказка", [{ ...edited, both: true, reps: false, v: 15 }]);
+  done();
+  run.end = performance.now() + 11000;
+  tick();
+  assert(Native.last.text !== hint, "not before five seconds");
+  pause();
+  pause();
+  const end = (run.end = performance.now() + 9900);
+  tick();
+  assert(
+    Native.last.text === hint && run.end === end && run.phase === "timer",
+    "hint without timer interruption"
+  );
+  done();
+  pause();
+  pause();
+  tick();
+  assert(Native.last.text !== hint, "no repeated hint after pause");
+  expire();
+  done();
+  run.end = performance.now() + 9000;
+  tick();
+  assert(Native.last.text !== hint, "no repeated hint on second side");
+  cleanup();
+  const common = JSON.stringify([Native.alarms[1], Native.alarms[2]]);
+  editor({ name: "Зарядка для глаз", list: [small] });
+  assert(
+    !$("#practiceAlarm").checked && $("#practiceSchedule").hidden,
+    "off by default"
+  );
+  $("#practiceAlarm").click();
+  assert(
+    !$("#practiceSchedule").hidden && val("practiceTime") === "12:00",
+    "noon"
+  );
+  $("#practiceTime").value = "13:15";
+  $("#practiceTime").dispatchEvent(new Event("input"));
+  click("Добавить упражнение");
+  click("Вернуться к практике");
+  assert(val("practiceTime") === "13:15", "time survives exercise picker");
+  click("Сохранить практику");
+  const eyes = plans[plans.length - 1],
+    slot = eyes.reminderSlot;
+  assert(
+    slot > 2 &&
+      Native.alarms[slot].name === eyes.name &&
+      Native.alarms[slot].time === "13:15" &&
+      Native.alarms[slot].days === "1234567",
+    "daily named reminder"
+  );
+  invite(slot);
+  assert(Native.last.text.includes(eyes.name), "spoken plan name");
+  click("Да, начинаем");
+  assert(run.id === eyes.id, "correct practice");
+  cleanup();
+  editor({ ...eyes, name: "Отдых для глаз" });
+  click("Сохранить практику");
+  assert(Native.alarms[slot].name === "Отдых для глаз", "rename");
+  editor({ ...eyes });
+  $("#practiceAlarm").click();
+  click("Сохранить практику");
+  assert(!Native.alarms[slot].days, "disable");
+  editor({ ...eyes });
+  click("Сохранить практику");
+  assert(Native.alarms[slot].days === "1234567", "enable again");
+  window.confirm = () => true;
+  Array.from(document.querySelectorAll("button"))
+    .filter(b => b.textContent === "Удалить")
+    .pop()
+    .click();
+  window.confirm = oldConfirm;
+  assert(
+    !Native.alarms[slot].days && !plans.some(p => p.id === eyes.id),
+    "remove"
+  );
+  assert(
+    common === JSON.stringify([Native.alarms[1], Native.alarms[2]]),
+    "common schedules unchanged"
+  );
   document.body.innerText = "SOUND_SUCCESS";
 } catch (err) {
   document.body.innerText = "SOUND_FAILED " + err.stack;

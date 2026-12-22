@@ -13,6 +13,7 @@ import org.json.JSONArray;
 
 public class Main extends Activity {
   WebView web;
+  DeviceMusic deviceMusic;
   UpdateChecker updates;
   SQLiteDatabase db;
   TextToSpeech speech;
@@ -30,6 +31,7 @@ public class Main extends Activity {
   volatile int greeting;
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    deviceMusic = new DeviceMusic(this);
     db = openOrCreateDatabase("practice.db", 0, null);
     db.execSQL(
         "CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,data TEXT)");
@@ -114,9 +116,18 @@ public class Main extends Activity {
   private final LibraryFiles.Exchange files = new LibraryFiles.Exchange(this);
   @Override protected void onActivityResult(int request, int status, Intent data) {
     super.onActivityResult(request,status,data);
-    files.result(request,status,data);
+    if (request == DeviceMusic.PICK) deviceMusic.result(status,data);
+    else files.result(request,status,data);
   }
   public class Bridge {
+    @JavascriptInterface public void chooseMusic() { runOnUiThread(deviceMusic::choose); }
+    @JavascriptInterface public String musicName() { return deviceMusic.name(); }
+    @JavascriptInterface public void playMusic(float level,boolean resume) {
+      runOnUiThread(() -> deviceMusic.play(level,resume));
+    }
+    @JavascriptInterface public void stopMusic(boolean remember) {
+      runOnUiThread(() -> deviceMusic.stop(remember));
+    }
     @JavascriptInterface public void exportLibrary(String json, boolean share) { files.export(json, share); }
     @JavascriptInterface public void openLibrary() { files.open(); }
     @JavascriptInterface public String takeLibrary() { return files.take(); }
@@ -173,13 +184,15 @@ public class Main extends Activity {
           .areNotificationsEnabled();
     }
     @JavascriptInterface
-    public void alarm(int slot,String time, String days,String plan) {
+    public void alarm(int slot,String time, String days,String plan,String name) {
       runOnUiThread(() -> {
         if (!days.isEmpty() && Build.VERSION.SDK_INT >= 33 && !enabled())
           requestPermissions(
               new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
+        Reminder.register(Main.this,slot,!days.isEmpty());
         Reminder.prefs(Main.this,slot)
             .edit()
+            .putString("name",name)
             .putString("plan",plan)
             .putString("time", time)
             .putString("days", days)
@@ -187,6 +200,7 @@ public class Main extends Activity {
             .apply();
         Reminder.acknowledge(Main.this,slot);
         Reminder.schedule(Main.this,slot);
+        if(slot>2 && days.isEmpty())deleteSharedPreferences("alarm"+slot);
       });
     }
   }
@@ -204,15 +218,18 @@ public class Main extends Activity {
   }
   public void onResume() {
     super.onResume();
+    deviceMusic.foreground(true);
     updates.resume();
   }
   public void onPause() {
+    deviceMusic.foreground(false);
     updates.pause();
     js("window.suspendWorkout && suspendWorkout()");
     speech.stop();
     super.onPause();
   }
   public void onDestroy() {
+    deviceMusic.stop(false);
     speech.shutdown();
     web.destroy();
     db.close();

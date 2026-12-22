@@ -291,6 +291,7 @@ function portable(e) {
   return {
     name: e.name,
     description: e.description,
+    hint: e.hint || "",
     block_type: blockCodes[e.b],
     focus: e.f.map(i => focusCodes[i]).sort(),
     metric_type: e.reps ? "reps" : "time",
@@ -317,7 +318,7 @@ function parseExercises(json) {
       throw Error("Проверьте поля упражнения № " + (i + 1));
     };
     if (!x || !Array.isArray(x.focus) || !x.focus.length) error();
-    let { name, description = "", metric_value: v } = x,
+    let { name, description = "", hint = "", metric_value: v } = x,
       b = blockCodes.indexOf(x.block_type);
     let f = [...new Set(x.focus.map(a => focusCodes.indexOf(a)))];
     if (
@@ -326,6 +327,8 @@ function parseExercises(json) {
       name.length > 90 ||
       typeof description !== "string" ||
       description.length > 600 ||
+      typeof hint !== "string" ||
+      hint.length > 600 ||
       b < 0 ||
       f.includes(-1) ||
       !Number.isInteger(v) ||
@@ -339,6 +342,7 @@ function parseExercises(json) {
       id: uid(),
       name: name.trim(),
       description: description.trim(),
+      hint: hint.trim(),
       v,
       b,
       f,

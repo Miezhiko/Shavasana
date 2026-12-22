@@ -194,6 +194,9 @@ function library() {
             .map((p, i) =>
               card(
                 title(esc(p.name)) +
+                  (p.reminderTime
+                    ? "<p>Ежедневно в " + esc(p.reminderTime) + "</p>"
+                    : "") +
                   summary(p.list, p.shavasana) +
                   primary("Начать", () =>
                     start(p.name, p.list, false, p.id, -1, false, p.shavasana)
@@ -208,6 +211,7 @@ function library() {
                         if (confirm("Удалить практику?")) {
                           plans.splice(i, 1);
                           save();
+                          if (p.reminderTime) syncPracticeReminder(p, false);
                           library();
                         }
                       },
@@ -364,6 +368,13 @@ function createExercise(draft, original, index = -1) {
       btn("Прослушать описание", () =>
         audition(val("desc"), data.speaker, balance())
       ) +
+      '<label>Подсказка во время упражнения (необязательно)<textarea id="hint" rows="3" maxlength="600" placeholder="Например, расслабьте плечи и дышите ровно.">' +
+      esc(ex.hint || "") +
+      "</textarea></label><small>Прозвучит один раз через 5 секунд движения. Таймер продолжит отсчёт.</small>" +
+      btn("Прослушать подсказку", () => {
+        if (!val("hint")) return toast("Сначала введите подсказку");
+        audition(val("hint"), data.speaker, balance());
+      }) +
       select("block", blocks, ex.b) +
       title("Акценты") +
       focuses.map((s, i) => check("f" + i, s, ex.f.includes(i))).join("") +
@@ -399,6 +410,7 @@ function createExercise(draft, original, index = -1) {
           id: copy ? uid() : ex.id || uid(),
           name,
           description,
+          hint: val("hint"),
           v,
           f,
           b: +val("block"),
@@ -429,6 +441,16 @@ function createExercise(draft, original, index = -1) {
     ret
   );
 }
+function syncPracticeReminder(p, enabled) {
+  if (!native || !p.reminderSlot) return;
+  native.alarm(
+    p.reminderSlot,
+    p.reminderTime || "12:00",
+    enabled ? "1234567" : "",
+    p.id,
+    p.name
+  );
+}
 function editor(p) {
   let l = p.list;
   function move(i, j) {
@@ -444,6 +466,19 @@ function editor(p) {
     "Конструктор",
     () =>
       field("name", "Название практики", p.name) +
+      check(
+        "practiceAlarm",
+        "Напоминать об этой практике",
+        p.reminderTime !== undefined && p.reminderTime !== null
+      ) +
+      '<div id="practiceSchedule">' +
+      field(
+        "practiceTime",
+        "Каждый день в",
+        p.reminderTime || "12:00",
+        "time"
+      ) +
+      "<small>Название практики появится в уведомлении. Это отдельное напоминание, помимо двух общих.</small></div>" +
       "<small>1 повтор ≈ 4 с. Перетащите за ☰ или используйте стрелки.</small>" +
       l
         .map(
@@ -478,7 +513,18 @@ function editor(p) {
       primary("Сохранить практику", () => {
         if (!p.name || !l.length || l.some(e => !valid(e.v)))
           return toast("Нужны название, упражнения и целые значения 1–3600");
+        const enabled = $("#practiceAlarm").checked;
+        if (enabled && !val("practiceTime"))
+          return toast("Укажите время напоминания");
+        p.reminderTime = enabled ? val("practiceTime") : null;
+        if (enabled && !p.reminderSlot) {
+          p.reminderSlot = data.nextReminderSlot || 3;
+          data.nextReminderSlot = p.reminderSlot + 1;
+        }
         let index = plans.findIndex(x => x.id === p.id);
+        const old = plans[index];
+        const changed =
+          !old || old.reminderTime !== p.reminderTime || old.name !== p.name;
         if (index < 0) {
           p.id = uid();
           p.created_at = Date.now();
@@ -486,6 +532,7 @@ function editor(p) {
         } else plans[index] = p;
         p.updated_at = Date.now();
         save();
+        if (changed) syncPracticeReminder(p, enabled);
         library();
       }) +
       btn("Отмена", library),
@@ -500,6 +547,14 @@ function editor(p) {
   };
   update();
   $("#name").oninput = () => (p.name = val("name"));
+  function updateReminder() {
+    const on = $("#practiceAlarm").checked;
+    $("#practiceSchedule").hidden = !on;
+    p.reminderTime = on ? val("practiceTime") : null;
+  }
+  $("#practiceAlarm").onchange = updateReminder;
+  $("#practiceTime").oninput = updateReminder;
+  updateReminder();
   document.querySelectorAll(".handle").forEach((h, i) => {
     $("#n" + i).oninput = () => {
       l[i].v = +val("n" + i);
@@ -765,9 +820,35 @@ function audition(text, speaker, level, track = 0) {
     Math.max(7000, (text.length * 180) / rate)
   );
 }
-let audio;
-function music(rest = false, track = data.track, level = balance()) {
+let audio,
+  devicePlaying = false;
+const DEVICE_TRACK = 4;
+function deviceMusicReady() {
+  const track = $("#track");
+  if (!track || run) return;
+  const name = native.musicName();
+  if (!name) return;
+  track.options[DEVICE_TRACK] = new Option(name, String(DEVICE_TRACK));
+  track.value = String(DEVICE_TRACK);
+  if (!document.hidden) track.onchange();
+  toast(
+    "Файл скопирован. Нажмите «Сохранить звук», чтобы применять его на занятиях."
+  );
+}
+function music(
+  rest = false,
+  track = data.track,
+  level = balance(),
+  resume = false
+) {
   silence();
+  if (track === DEVICE_TRACK && !rest) {
+    if (native && level < 100) {
+      native.playMusic((100 - level) / 100, resume);
+      devicePlaying = true;
+    }
+    track = 0;
+  }
   if (
     !window.AudioContext ||
     ((!track || level === 100) && (!run || rest || !data.metronome))
@@ -804,7 +885,11 @@ function music(rest = false, track = data.track, level = balance()) {
     wave.start();
   });
 }
-function silence() {
+function silence(remember = false) {
+  if (devicePlaying) {
+    native.stopMusic(remember);
+    devicePlaying = false;
+  }
   if (audio) {
     audio.close();
     audio = null;
@@ -904,6 +989,8 @@ function step() {
   r.paused = false;
   r.left = e.v * (e.reps ? 4000 : 1000);
   r.warned = false;
+  if (!r.side) r.hintPlayed = false;
+  r.hintSpeaking = false;
   r.prompt = r.rest ? "" : instruction(e, r.side, r.short && !r.i);
   r.phase = r.rest ? "timer" : "intro";
   display();
@@ -1023,23 +1110,33 @@ function tick() {
     }
     r.phase = "end";
     continuePhase();
-  } else if (
-    r.phase === "timer" &&
-    !r.rest &&
-    (!e.both || r.side) &&
-    !r.warned &&
-    r.left <= 10000 &&
-    duration(e) / (e.both ? 2 : 1) > 10
-  ) {
-    r.warned = true;
-    speak("Заканчиваем, готовимся к следующему");
+  } else if (r.phase === "timer" && !r.rest) {
+    const sideSeconds = duration(e) / (e.both ? 2 : 1);
+    const elapsed = (r.side + 1) * sideSeconds * 1000 - r.left;
+    if (e.hint && !r.hintPlayed && elapsed >= 5000) {
+      r.hintPlayed = true;
+      r.hintSpeaking = true;
+      speak(e.hint, () => {
+        r.hintSpeaking = false;
+      });
+    }
+    if (
+      (!e.both || r.side) &&
+      !r.warned &&
+      r.left <= 10000 &&
+      sideSeconds > 10
+    ) {
+      r.warned = true;
+      if (!r.hintSpeaking && !(e.hint && !r.hintPlayed))
+        speak("Заканчиваем, готовимся к следующему");
+    }
   }
 }
 function pause() {
   let r = run;
   if (r.paused) {
     r.paused = false;
-    music(r.rest);
+    music(r.rest, data.track, balance(), true);
     display();
     return continuePhase();
   } else {
@@ -1047,7 +1144,8 @@ function pause() {
     if (r.phase === "timer" || r.phase === "gap")
       r.left = Math.max(0, r.end - performance.now());
     recordSpeech(r);
-    silence();
+    r.hintSpeaking = false;
+    silence(true);
     speak();
   }
   r.paused = !r.paused;
@@ -1152,10 +1250,17 @@ function invite(slot = 0) {
   if (run) return;
   invitedSlot = slot;
   const reminder = data.reminders[slot - 1];
-  const plan = reminder && plans.find(p => p.id === reminder.plan);
+  const plan =
+    slot > 2
+      ? plans.find(p => p.reminderSlot === slot && p.reminderTime)
+      : reminder && plans.find(p => p.id === reminder.plan);
   stopPreview();
   const greeting = data.greeting || defaultGreeting;
-  speak(greeting);
+  speak(
+    slot > 2 && plan
+      ? "Время практики «" + plan.name + "». " + greeting
+      : greeting
+  );
   page(
     -1,
     esc(greeting),
@@ -1469,12 +1574,15 @@ function reminderCard(r, index) {
         const plan = plans[+val("plan" + slot) - 1];
         Object.assign(r, { time, days, plan: plan ? plan.id : "" });
         save();
-        if (native) native.alarm(slot, time, days, r.plan);
+        if (native) native.alarm(slot, time, days, r.plan, "");
         toast("Напоминание " + slot + (days ? " сохранено" : " выключено"));
       })
   );
 }
 function settings() {
+  const tracks = ["Выключена", "Рассвет", "Роща", "Тихая вода"];
+  const filename = native && native.musicName();
+  if (filename) tracks.push(filename);
   let voices = native ? JSON.parse(native.list()) : [];
   const chosenVoice = () =>
     $("#speaker") ? voices[+val("speaker")] : data.speaker;
@@ -1536,11 +1644,14 @@ function settings() {
           check("soft", "Приглушить голос на 15%", data.soft !== false) +
           btn("Послушать голос", tryVoice) +
           title("Музыка") +
-          select(
-            "track",
-            ["Выключена", "Рассвет", "Роща", "Тихая вода"],
-            data.track
-          ) +
+          select("track", tracks, data.track) +
+          (native
+            ? btn("Выбрать музыку с устройства", () => {
+                stopPreview();
+                native.chooseMusic();
+              }) +
+              "<small>Файл заменит предыдущую копию в приложении. На Шавасане звучит тихая встроенная музыка.</small>"
+            : "") +
           btn("Послушать музыку", tryMusic) +
           '<label>Баланс звука<div id="levels" class="row"></div><input style="padding:0;accent-color:#146457" id="balance" type="range" min="0" max="100" value="' +
           balance() +
