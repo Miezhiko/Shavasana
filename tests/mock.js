@@ -12,10 +12,16 @@ window.Native = {
   load: () => "null",
   save: () => true,
   greet: () => false,
-  list: () => '["ru1","ru2"]',
+  list: () => '["ru1","ru2","ru-ru-x-ruf-local"]',
   automatic: () => false,
   enabled: () => true,
-  awake() {},
+  alarms: {},
+  alarm(slot, time, days, plan) {
+    this.alarms[slot] = { time, days, plan };
+  },
+  awake(on, id, manual) {
+    if (on) this.started = { id, manual };
+  },
   voice(text, name, level, id, rate) {
     this.last = { text, name, level, id, rate };
   }

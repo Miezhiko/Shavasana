@@ -1,3 +1,4 @@
+const defaultSpeaker = "ru-ru-x-ruf-local";
 const blocks = ["Разминка", "Основное", "Заминка"],
   focuses = [
     "Шея",
@@ -191,7 +192,7 @@ function initial() {
     types: [["Утренняя зарядка", -1], ["Спина после работы", 3]],
     voice: true,
     track: 0,
-    speaker: "",
+    speaker: defaultSpeaker,
     days: "",
     time: "08:00"
   };
@@ -202,13 +203,16 @@ const total = (list, restMinutes = 2, gapSeconds = 0) =>
   Math.max(0, list.length - 1) * gapSeconds +
   list.reduce((n, e) => n + duration(e), 0);
 function pick(pool, b, seconds, focus) {
-  let all = pool.filter(e => e.b === b && !e.blocked && duration(e) <= seconds);
+  const eligible = pool.filter(e => e.b === b && !e.blocked);
+  const result = eligible.filter(e => e.required);
+  seconds -= total(result, 0);
+  if (seconds <= 0) return result;
+  const all = eligible.filter(e => !e.required && duration(e) <= seconds);
   let reach = [true];
   for (let t = 1; t <= seconds; t++)
     reach[t] = all.some(e => reach[t - duration(e)]);
   while (seconds && !reach[seconds]) seconds--;
-  let result = [],
-    used = new Set();
+  const used = new Set();
   while (seconds) {
     let options = all.filter(e => reach[seconds - duration(e)]);
     let fresh = options.filter(e => !used.has(e));
@@ -224,6 +228,28 @@ function pick(pool, b, seconds, focus) {
     seconds -= duration(e);
   }
   return result;
+}
+function generateBlocks(pool, minutes, focus) {
+  const full = minutes > 10;
+  const required = pool.filter(e => e.required && !e.blocked);
+  const reserved = blocks.map((_, b) =>
+    total(required.filter(e => e.b === b), 0)
+  );
+  const budget = minutes * 60;
+  // Keep mandatory exercises in their own block, borrowing time from other blocks.
+  const spare = Math.max(0, budget - total(required, 0));
+  const deficits = reserved.map(n => Math.max(0, budget / 3 - n));
+  let remaining = spare,
+    weight = deficits.reduce((a, b) => a + b, 0);
+  return blocks.map((_, b) => {
+    let extra = 0;
+    if (full && weight) {
+      extra = Math.round((remaining * deficits[b]) / weight);
+      remaining -= extra;
+      weight -= deficits[b];
+    } else if (!full && b === 0) extra = spare;
+    return pick(pool, b, reserved[b] + extra, focus);
+  });
 }
 const day = (d = new Date()) =>
   Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;

@@ -3,7 +3,14 @@ const native = window.Native,
   val = id => $("#" + id).value.trim();
 const data =
   JSON.parse(native ? native.load() : localStorage.lfk || "null") || initial();
+if (!data.speaker) data.speaker = defaultSpeaker;
 const { exercises, plans, history: sessions, goals, types } = data;
+if (!data.reminders)
+  data.reminders = [
+    { time: data.time || "08:00", days: data.days || "", plan: "" },
+    { time: "18:00", days: "", plan: "" }
+  ];
+let invitedSlot = 0;
 function save() {
   let json = JSON.stringify(data);
   if (native) {
@@ -60,7 +67,10 @@ function select(id, list, index = 0) {
       metric: "Метрика",
       speaker: "Голос",
       track: "Музыка",
-      mode: "Повтор"
+      mode1: "Повтор первого напоминания",
+      mode2: "Повтор второго напоминания",
+      plan1: "Первая практика",
+      plan2: "Вторая практика"
     }[id] || id) +
     '">' +
     list
@@ -149,6 +159,7 @@ function calendar(start, count, offset = 0, mini = false) {
   return '<div class="grid">' + html + "</div>";
 }
 function home() {
+  invitedSlot = 0;
   page(
     0,
     "ЛФК-Помощник",
@@ -245,6 +256,7 @@ function catalog(draft) {
         select("focus", ["Все акценты", ...focuses], filters.focus)
       ) +
       check("custom", "Только мои", filters.custom) +
+      "<small>⋮ — редактирование и правила автоподбора</small>" +
       '<div id="results"></div>',
     ret
   );
@@ -267,30 +279,59 @@ function catalog(draft) {
             (!+val("focus") || e.f.includes(val("focus") - 1)) &&
             (!$("#custom").checked || e.is_custom)
         )
-        .map(e =>
-          card(
-            (e.is_custom
-              ? "<small>Моё · </small>"
-              : e.imported
-              ? "<small>Из файла · </small>"
-              : "<small>Встроенное · </small>") +
+        .map(e => {
+          const state = e.blocked ? "Исключено" : e.required ? "★ Всегда" : "";
+          function mode(required, blocked) {
+            e.required = required;
+            e.blocked = blocked;
+            save();
+            filter();
+          }
+          const menu =
+            '<details class="exerciseMenu"><summary aria-label="Действия: ' +
+            esc(e.name) +
+            " " +
+            state +
+            '">⋮</summary>' +
+            btn("Редактировать", () => createExercise(draft, e)) +
+            "<small>Автоподбор</small>" +
+            btn(
+              "Обычный подбор",
+              () => mode(false, false),
+              !e.required && !e.blocked ? "on" : ""
+            ) +
+            btn(
+              "Добавлять всегда",
+              () => mode(true, false),
+              e.required ? "on" : ""
+            ) +
+            btn(
+              "Исключить из подбора",
+              () => mode(false, true),
+              e.blocked ? "on" : ""
+            ) +
+            "</details>";
+          const origin = e.is_custom
+            ? "Моё"
+            : e.imported
+            ? "Из файла"
+            : "Встроенное";
+          return card(
+            menu +
+              "<small>" +
+              origin +
+              "</small>" +
+              (state ? '<strong class="rule">' + state + "</strong>" : "") +
+              "<br>" +
               detail(e) +
-              btn("Редактировать", () => createExercise(draft, e)) +
               (draft
                 ? primary("Добавить", () => {
                     draft.list.push({ ...e });
                     editor(draft);
                   })
-                : btn(
-                    e.blocked ? "Вернуть в подбор" : "Исключить из подбора",
-                    () => {
-                      e.blocked = !e.blocked;
-                      save();
-                      filter();
-                    }
-                  ))
-          )
-        )
+                : "")
+          );
+        })
         .join("") || "Ничего не найдено";
   }
   document.querySelectorAll("input,select").forEach(x => (x.oninput = filter));
@@ -512,7 +553,7 @@ function generate() {
       }) +
       field("minutes", "Минут движения (5–60)", minutes, "number") +
       restChoice(autoRest) +
-      "<p>До 10 минут включительно начнём с разминки. Подсказки, перерывы и Шавасана добавляются к времени движения.</p>" +
+      "<p>До 10 минут — разминка и обязательные упражнения. Подсказки, перерывы и Шавасана добавляются к времени движения.</p>" +
       primary("Составить план", () => {
         autoRest = +val("shavasana");
         minutes = +val("minutes");
@@ -526,21 +567,30 @@ function generate() {
 }
 function preview() {
   let [name, f] = types[kind],
-    short = minutes <= 10,
-    groups = (short ? [0] : [0, 1, 2]).map(b =>
-      pick(exercises, b, minutes * (short ? 60 : 20), f)
-    ),
+    groups = generateBlocks(exercises, minutes, f),
+    short = minutes <= 10 && !groups[1].length && !groups[2].length,
     list = [].concat(...groups);
-  if (groups.some(g => !g.length)) {
+  if (!list.length) {
     generate();
-    return toast("Для блока нет подходящих упражнений. Проверьте исключения.");
+    return toast(
+      "Для занятия нет подходящих упражнений. Проверьте исключения."
+    );
   }
+  const excess = total(list, 0) - minutes * 60;
   page(
     1,
     "План занятия",
     () =>
       title(esc(name)) +
       summary(list, autoRest, short) +
+      (excess > 0
+        ? '<article class="warn">Обязательные упражнения превышают выбранное время на ' +
+          time(excess) +
+          ". Все они включены.</article>"
+        : "") +
+      (minutes > 10 && groups.some(g => !g.length)
+        ? "<p>Не все блоки поместились в план. Проверьте время и исключения.</p>"
+        : "") +
       (gap()
         ? "<p>Включены перерывы по " + time(gap()) + " между упражнениями.</p>"
         : "") +
@@ -548,37 +598,40 @@ function preview() {
       primary("Начать тренировку", () =>
         start(name, list, short, null, f, false, autoRest)
       ) +
-      row(btn("Перегенерировать", preview), btn("Изменить", generate)) +
+      row(btn("Переделать", preview), btn("Изменить", generate)) +
       groups
         .map((g, i) =>
-          card(
-            title(blocks[i] + " · " + time(planned(g, 0, short))) +
-              g
-                .map(
-                  e =>
-                    "<details><summary>" +
-                    esc(e.name) +
-                    " · " +
-                    metric(e) +
-                    "</summary>" +
-                    esc(e.description) +
-                    "</details>"
-                )
-                .join("") +
-              (!short
-                ? btn("Только этот блок", () =>
-                    start(
-                      name + " · " + blocks[i],
-                      g,
-                      false,
-                      null,
-                      f,
-                      false,
-                      autoRest
+          !g.length
+            ? ""
+            : card(
+                title(blocks[i] + " · " + time(planned(g, 0, short))) +
+                  g
+                    .map(
+                      e =>
+                        "<details><summary>" +
+                        (e.required ? "★ " : "") +
+                        esc(e.name) +
+                        " · " +
+                        metric(e) +
+                        "</summary>" +
+                        esc(e.description) +
+                        "</details>"
                     )
-                  )
-                : "")
-          )
+                    .join("") +
+                  (!short
+                    ? btn("Только этот блок", () =>
+                        start(
+                          name + " · " + blocks[i],
+                          g,
+                          false,
+                          null,
+                          f,
+                          false,
+                          autoRest
+                        )
+                      )
+                    : "")
+              )
         )
         .join("") +
       card(restLabel(autoRest)),
@@ -790,6 +843,8 @@ function start(
   run = {
     name,
     restMinutes: micro ? 0 : restMinutes,
+    plannedSeconds: planned(list, micro ? 0 : restMinutes, short),
+    breakMs: 0,
     speechMs: 0,
     list: list.slice(),
     short,
@@ -799,7 +854,8 @@ function start(
     i: 0,
     side: 0
   };
-  if (native) native.awake(true);
+  if (native) native.awake(true, id || "", !invitedSlot);
+  invitedSlot = 0;
   music();
   step();
 }
@@ -826,6 +882,7 @@ function step() {
         () =>
           (more.length
             ? primary("Да · ещё " + time(planned(more, 0) + gap()), () => {
+                r.plannedSeconds += planned(more, 0) + gap();
                 r.list.push(...more);
                 music();
                 between();
@@ -955,7 +1012,10 @@ function tick() {
   let e = r.list[r.i];
   if (!r.left) {
     clearInterval(interval);
-    if (r.phase === "gap") return step();
+    if (r.phase === "gap") {
+      r.breakMs += gap() * 1000;
+      return step();
+    }
     if (r.rest) return finish();
     if (e.both && !r.side) {
       r.side = 1;
@@ -984,6 +1044,8 @@ function pause() {
     return continuePhase();
   } else {
     clearInterval(interval);
+    if (r.phase === "timer" || r.phase === "gap")
+      r.left = Math.max(0, r.end - performance.now());
     recordSpeech(r);
     silence();
     speak();
@@ -1006,45 +1068,77 @@ function cleanup() {
   clearInterval(interval);
   silence();
   speak();
-  if (native) native.awake(false);
+  if (native) native.awake(false, "", false);
   run = null;
+}
+function workoutProgress(r) {
+  const list = r.list.slice(0, r.i).map(e => ({
+    id: e.id,
+    name: e.name,
+    f: e.f,
+    seconds: duration(e)
+  }));
+  let breakMs = r.breakMs;
+  let elapsedMs = r.speechMs + total(r.list.slice(0, r.i), 0) * 1000;
+  const current = r.list[r.i];
+  if (r.phase === "gap") {
+    breakMs += gap() * 1000 - r.left;
+  } else if (current) {
+    const sideMs = (duration(current) * 1000) / (current.both ? 2 : 1);
+    const activeMs =
+      r.side * sideMs + (r.phase === "intro" ? 0 : sideMs - r.left);
+    elapsedMs += activeMs;
+    if (activeMs > 0)
+      list.push({
+        id: current.id,
+        name: current.name,
+        f: current.f,
+        seconds: Math.round(activeMs / 1000)
+      });
+  }
+  return { list, breakMs, elapsedMs: elapsedMs + breakMs };
 }
 function stop() {
   suspendWorkout();
-  if (confirm("Прервать занятие без записи в статистику?")) {
-    cleanup();
-    home();
-  }
+  const progress = workoutProgress(run);
+  const credit = progress.elapsedMs > run.plannedSeconds * 500;
+  if (
+    !confirm(
+      credit
+        ? "Завершить занятие? Пройдено больше половины. Практика будет засчитана."
+        : "Прервать занятие без записи в статистику?"
+    )
+  )
+    return;
+  if (credit) return finish(true, progress);
+  cleanup();
+  home();
 }
-function finish() {
+function finish(early = false, progress = workoutProgress(run)) {
   let r = run;
   cleanup();
   data.timings = Array.from(timings);
-  const speechSeconds = Math.round(r.speechMs / 1000);
-  const breakSeconds = Math.max(0, r.list.length - (r.rest ? 2 : 1)) * gap();
   sessions.push({
     id: uid(),
     day: day(),
     name: r.name,
     practice_id: r.id,
-    seconds: total(r.list, 0) + speechSeconds + breakSeconds,
-    speechSeconds,
-    breakSeconds,
-    list: r.list.map(e => ({
-      id: e.id,
-      name: e.name,
-      f: e.f,
-      seconds: duration(e)
-    }))
+    early,
+    seconds: Math.round(progress.elapsedMs / 1000),
+    speechSeconds: Math.round(r.speechMs / 1000),
+    breakSeconds: Math.round(progress.breakMs / 1000),
+    list: progress.list
   });
   unlock();
   save();
   speak(
-    "Спасибо тебе за эту практику. Ты молодец, что заботишься о себе. Благодарим Вселенную за поддержку. Посылаем лучи счастья и здоровья всем близким."
+    early
+      ? "Ничего, в следующий раз ты сделаешь больше. Но я добрый и засчитаю твоё стремление."
+      : "Спасибо тебе за эту практику. Ты молодец, что заботишься о себе. Благодарим Вселенную за поддержку. Посылаем лучи счастья и здоровья всем близким."
   );
   page(
     -1,
-    "Спасибо за практику!",
+    early ? "Практика засчитана!" : "Спасибо за практику!",
     () =>
       '<div class="orb"></div><p class="center">Занятие завершено · ' +
       time(sessions[sessions.length - 1].seconds) +
@@ -1054,8 +1148,11 @@ function finish() {
   );
 }
 const defaultGreeting = "Привет! Пора делать практику. Готов?";
-function invite() {
+function invite(slot = 0) {
   if (run) return;
+  invitedSlot = slot;
+  const reminder = data.reminders[slot - 1];
+  const plan = reminder && plans.find(p => p.id === reminder.plan);
   stopPreview();
   const greeting = data.greeting || defaultGreeting;
   speak(greeting);
@@ -1063,7 +1160,25 @@ function invite() {
     -1,
     esc(greeting),
     () =>
-      primary("Да, начинаем", library) +
+      (plan
+        ? card(title(esc(plan.name)) + summary(plan.list, plan.shavasana))
+        : "") +
+      primary(
+        "Да, начинаем",
+        plan
+          ? () =>
+              start(
+                plan.name,
+                plan.list,
+                false,
+                plan.id,
+                -1,
+                false,
+                plan.shavasana
+              )
+          : library
+      ) +
+      (plan ? btn("Выбрать другую практику", library) : "") +
       btn("Нет, не сейчас", () => {
         let pool = exercises.filter(e => e.f.includes(0) && !e.blocked);
         if (!pool.length) {
@@ -1160,6 +1275,7 @@ function stats(d = day()) {
               h =>
                 "<details open><summary>" +
                 esc(h.name) +
+                (h.early ? " · Досрочно" : "") +
                 " · " +
                 time(h.seconds) +
                 "</summary>" +
@@ -1304,6 +1420,60 @@ function goalForm(g) {
     stats
   );
 }
+function reminderCard(r, index) {
+  const slot = index + 1;
+  const mode = !r.days
+    ? 0
+    : r.days === "1234567"
+    ? 1
+    : r.days === "alt"
+    ? 2
+    : 3;
+  const planIndex = plans.findIndex(p => p.id === r.plan) + 1;
+  return card(
+    title("Напоминание " + slot) +
+      "<label>Практика" +
+      select(
+        "plan" + slot,
+        ["Выбрать при открытии", ...plans.map(p => p.name)],
+        planIndex
+      ) +
+      "</label>" +
+      field("time" + slot, "Время", r.time, "time") +
+      "<label>Повтор" +
+      select(
+        "mode" + slot,
+        ["Выключено", "Каждый день", "Через день с сегодня", "По дням недели"],
+        mode
+      ) +
+      "</label>" +
+      '<div id="days' +
+      slot +
+      '">' +
+      weekdays
+        .map((s, i) => check("d" + slot + i, s, r.days.includes(String(i + 1))))
+        .join("") +
+      "</div>" +
+      primary("Сохранить напоминание " + slot, () => {
+        const selected = +val("mode" + slot);
+        const days = [
+          "",
+          "1234567",
+          "alt",
+          weekdays
+            .map((_, i) => ($("#d" + slot + i).checked ? i + 1 : ""))
+            .join("")
+        ][selected];
+        const time = val("time" + slot);
+        if (!time || (selected && !days)) return toast("Выберите время и дни");
+        const plan = plans[+val("plan" + slot) - 1];
+        Object.assign(r, { time, days, plan: plan ? plan.id : "" });
+        save();
+        if (native) native.alarm(slot, time, days, r.plan);
+        toast("Напоминание " + slot + (days ? " сохранено" : " выключено"));
+      })
+  );
+}
 function settings() {
   let voices = native ? JSON.parse(native.list()) : [];
   const chosenVoice = () =>
@@ -1319,13 +1489,6 @@ function settings() {
       +val("balance"),
       +val("track")
     );
-  let mode = !data.days
-    ? 0
-    : data.days === "1234567"
-    ? 1
-    : data.days === "alt"
-    ? 2
-    : 3;
   page(
     3,
     "Настройки",
@@ -1392,52 +1555,18 @@ function settings() {
             data.metronome = $("#metronome").checked;
             data.voice = $("#voice").checked;
             data.track = +val("track");
-            data.speaker = $("#speaker") ? voices[+val("speaker")] : "";
+            if ($("#speaker")) data.speaker = voices[+val("speaker")];
             save();
             speak("Настройки сохранены");
             toast("Звук сохранён");
           })
       ) +
-      card(
-        title("Напоминание") +
-          field("time", "Время", data.time, "time") +
-          select(
-            "mode",
-            [
-              "Выключено",
-              "Каждый день",
-              "Через день с сегодня",
-              "По дням недели"
-            ],
-            mode
-          ) +
-          '<div id="days">' +
-          weekdays
-            .map((s, i) => check("d" + i, s, data.days.includes(String(i + 1))))
-            .join("") +
-          "</div><small>Если не открыть и не смахнуть уведомление, оно повторится через 10 и 20 минут. Android может задержать уведомление в режиме экономии энергии.</small>" +
-          primary("Сохранить расписание", () => {
-            let mode = +val("mode"),
-              days = [
-                "",
-                "1234567",
-                "alt",
-                weekdays
-                  .map((_, i) => ($("#d" + i).checked ? i + 1 : ""))
-                  .join("")
-              ][mode];
-            if (!val("time") || (mode && !days))
-              return toast("Выберите время и дни");
-            data.time = val("time");
-            data.days = days;
-            save();
-            if (native) native.alarm(data.time, days);
-            toast("Расписание сохранено");
-          }) +
-          (native && !native.enabled()
-            ? "Разрешите уведомления в Android."
-            : "")
-      ) +
+      title("Расписание практик") +
+      "<small>Настройте одно или два занятия в день. Каждое уведомление повторяется через 10 и 20 минут, пока вы его не откроете или не смахнёте. Android может задержать доставку.</small>" +
+      (native && !native.enabled()
+        ? "<p>Разрешите уведомления в Android.</p>"
+        : "") +
+      data.reminders.map(reminderCard).join("") +
       card(
         title("Приветствие при открытии напоминания") +
           '<label>Текст приветствия<textarea id="greeting" rows="4" maxlength="240">' +
@@ -1445,7 +1574,11 @@ function settings() {
           "</textarea></label>" +
           row(
             btn("Прослушать", () =>
-              audition(val("greeting") || defaultGreeting, chosenVoice(), +val("balance"))
+              audition(
+                val("greeting") || defaultGreeting,
+                chosenVoice(),
+                +val("balance")
+              )
             ),
             btn("Остановить", stopPreview)
           ) +
@@ -1461,7 +1594,10 @@ function settings() {
             toast("Приветствие сохранено");
           }) +
           btn("Проверить приветствие", () => {
-            if ((val("greeting") || defaultGreeting) !== (data.greeting || defaultGreeting))
+            if (
+              (val("greeting") || defaultGreeting) !==
+              (data.greeting || defaultGreeting)
+            )
               return toast("Сначала сохраните приветствие");
             invite();
           })
@@ -1501,10 +1637,14 @@ function settings() {
   $("#track").onchange = tryMusic;
   if (native)
     $("#automatic").onchange = e => native.setAutomatic(e.target.checked);
-  $("#mode").onchange = () => ($("#days").hidden = val("mode") !== "3");
-  $("#mode").onchange();
+  for (const slot of [1, 2]) {
+    const mode = $("#mode" + slot);
+    mode.onchange = () => ($("#days" + slot).hidden = mode.value !== "3");
+    mode.onchange();
+  }
 }
-if (native && native.greet()) invite();
+const initialSlot = native && native.greet();
+if (initialSlot) invite(initialSlot);
 else home();
 
 function exchange(draft) {

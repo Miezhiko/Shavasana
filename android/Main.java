@@ -27,14 +27,16 @@ public class Main extends Activity {
     });
   }
   volatile boolean ready;
-  boolean greeting;
+  volatile int greeting;
   public void onCreate(Bundle b) {
     super.onCreate(b);
     db = openOrCreateDatabase("practice.db", 0, null);
     db.execSQL(
         "CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,data TEXT)");
-    greeting = "practice".equals(getIntent().getAction());
-    if (greeting) Reminder.acknowledge(this);
+    if ("practice".equals(getIntent().getAction())) {
+      greeting=Reminder.slot(getIntent());
+      Reminder.acknowledge(this,greeting);
+    }
     speech =
         new TextToSpeech(this, status -> runOnUiThread(() -> {
                            if (status == 0 && speech.getVoices() != null)
@@ -156,13 +158,13 @@ public class Main extends Activity {
       runOnUiThread(() -> say(t, n, level, token, rate));
     }
     @JavascriptInterface
-    public void awake(boolean on) {
-      runOnUiThread(() -> { if (on) Reminder.acknowledge(Main.this); updates.workout(on); web.setKeepScreenOn(on); });
+    public void awake(boolean on,String plan,boolean manual) {
+      runOnUiThread(() -> { if (on && manual) Reminder.acknowledgeManual(Main.this,plan); updates.workout(on); web.setKeepScreenOn(on); });
     }
     @JavascriptInterface
-    public boolean greet() {
-      boolean g = greeting;
-      greeting = false;
+    public int greet() {
+      int g = greeting;
+      greeting = 0;
       return g;
     }
     @JavascriptInterface
@@ -171,19 +173,20 @@ public class Main extends Activity {
           .areNotificationsEnabled();
     }
     @JavascriptInterface
-    public void alarm(String time, String days) {
+    public void alarm(int slot,String time, String days,String plan) {
       runOnUiThread(() -> {
         if (!days.isEmpty() && Build.VERSION.SDK_INT >= 33 && !enabled())
           requestPermissions(
               new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
-        Reminder.prefs(Main.this)
+        Reminder.prefs(Main.this,slot)
             .edit()
+            .putString("plan",plan)
             .putString("time", time)
             .putString("days", days)
             .putLong("start", java.time.LocalDate.now().toEpochDay())
             .apply();
-        Reminder.acknowledge(Main.this);
-        Reminder.schedule(Main.this);
+        Reminder.acknowledge(Main.this,slot);
+        Reminder.schedule(Main.this,slot);
       });
     }
   }
@@ -191,8 +194,9 @@ public class Main extends Activity {
   public void onNewIntent(Intent i) {
     super.onNewIntent(i);
     if ("practice".equals(i.getAction())) {
-      Reminder.acknowledge(this);
-      js("window.invite && invite()");
+      int slot=Reminder.slot(i);
+      Reminder.acknowledge(this,slot);
+      js("window.invite && invite("+slot+")");
     }
   }
   public void onBackPressed() {

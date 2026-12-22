@@ -22,21 +22,33 @@ try {
     tick();
   }
   settings();
+  assert(
+    val("speaker") === "2" && data.speaker === "ru-ru-x-ruf-local",
+    "default voice"
+  );
   const customGreeting = "Доброе утро! <b>Начнём?</b> & ☀";
   $("#greeting").value = customGreeting;
   click("Прослушать");
-  assert(Native.last.text === customGreeting && !data.greeting, "preview before save");
+  assert(
+    Native.last.text === customGreeting && !data.greeting,
+    "preview before save"
+  );
   click("Сохранить приветствие");
   settings();
   assert($("#greeting").value === customGreeting, "stored greeting");
   click("Проверить приветствие");
-  assert($("h1").textContent === customGreeting && Native.last.text === customGreeting, "escaped and spoken greeting");
+  assert(
+    $("h1").textContent === customGreeting &&
+      Native.last.text === customGreeting,
+    "escaped and spoken greeting"
+  );
   settings();
   click("Вернуть стандартный текст");
   click("Сохранить приветствие");
-  assert(data.greeting === defaultGreeting,"default greeting");
+  assert(data.greeting === defaultGreeting, "default greeting");
   const source = exercises[0];
   catalog();
+  $(".exerciseMenu summary").click();
   click("Редактировать");
   click("Сохранить как своё");
   assert(exercises.length === 24, "require a new name");
@@ -49,6 +61,7 @@ try {
   );
   plans.push({ id: uid(), name: "Проба", list: [{ ...ex, v: 17 }] });
   catalog();
+  $(".exerciseMenu summary").click();
   click("Редактировать");
   $("#desc").value = "Проверка описания";
   $("#both").checked = false;
@@ -213,6 +226,96 @@ try {
       draft.list[1].id === imported.id &&
       imported.description === "Другой текст",
     "copy one entry from plan"
+  );
+  const oldConfirm = window.confirm;
+  window.confirm = () => true;
+  const count = sessions.length;
+  start("Половина", [item]);
+  expire();
+  pause();
+  run.left = 17000;
+  stop();
+  assert(!run && sessions.length === count, "exactly half gets no credit");
+  start("Больше половины", [item]);
+  expire();
+  pause();
+  run.left = 16999;
+  data.voice = true;
+  stop();
+  assert(
+    !run && sessions.length === count + 1 && sessions[count].early,
+    "strictly above half"
+  );
+  assert(
+    Native.last.text.includes("засчитаю твоё стремление"),
+    "early exit voice"
+  );
+  data.voice = false;
+  const small = { ...item, both: false, v: 5 };
+  start("Во время перерыва", [item, small]);
+  expire();
+  expire();
+  pause();
+  run.left = 9000;
+  stop();
+  assert(
+    sessions[count + 1].seconds === 37 &&
+      sessions[count + 1].breakSeconds === 3 &&
+      sessions[count + 1].list.length === 1,
+    "partial gap and no future exercises"
+  );
+  start("Шавасана", [item], false, null, -1, false, 1);
+  expire();
+  expire();
+  pause();
+  run.left = 40000;
+  stop();
+  assert(
+    sessions[count + 2].seconds === 54 &&
+      sessions[count + 2].list[1].seconds === 20,
+    "partial rest"
+  );
+  window.confirm = oldConfirm;
+  settings();
+  assert(val("mode2") === "0", "second reminder disabled by default");
+  change("time1", "07:15");
+  change("mode1", 1);
+  change("plan1", 1);
+  click("Сохранить напоминание 1");
+  change("time2", "20:30");
+  change("mode2", 3);
+  $("#d20").checked = true;
+  $("#d22").checked = true;
+  change("plan2", 2);
+  click("Сохранить напоминание 2");
+  settings();
+  assert(
+    val("time1") === "07:15" &&
+      val("time2") === "20:30" &&
+      val("plan1") === "1" &&
+      val("plan2") === "2" &&
+      $("#d22").checked,
+    "independent fields"
+  );
+  assert(
+    Native.alarms[1].days === "1234567" && Native.alarms[2].days === "13",
+    "independent alarms"
+  );
+  for (const slot of [2, 1]) {
+    invite(slot);
+    click("Да, начинаем");
+    assert(
+      run.id === plans[slot - 1].id && !Native.started.manual,
+      "start correct practice"
+    );
+    cleanup();
+  }
+  settings();
+  change("mode2", 0);
+  click("Сохранить напоминание 2");
+  assert(
+    !Native.alarms[2].days && Native.alarms[1].days === "1234567",
+    "disable only second"
   );
   document.body.innerText = "SOUND_SUCCESS";
 } catch (err) {

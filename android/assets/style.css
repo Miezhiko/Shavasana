@@ -230,3 +230,25 @@ main:has(.work) {
     animation: none !important;
   }
 }
+
+#results section {
+  display: flow-root;
+  overflow-wrap: anywhere;
+}
+#results p { margin: 6px 0 0; }
+.exerciseMenu summary {
+  float: right;
+  list-style: none;
+  cursor: pointer;
+  text-align: center;
+  font-size: 26px;
+  line-height: 48px;
+  width: 48px;
+  border-radius: 15px;
+  margin: -8px -8px 0 4px;
+}
+.exerciseMenu summary::-webkit-details-marker { display: none; }
+.exerciseMenu[open] summary { background: #dcebe2; }
+.exerciseMenu[open] { padding-bottom: 10px; }
+.exerciseMenu button:first-of-type { width: calc(100% - 48px); }
+.rule { font-size: 14px; margin-left: 10px; color: #146457; }

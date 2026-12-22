@@ -21,6 +21,15 @@ for(let minutes=5;minutes<=60;minutes++){
   assert(list.every(e=>e.b===b))
  }
 }
+const forced=[pool[0],pool[8],pool[16]]
+forced.forEach(e=>e.required=true)
+for(let minutes of [5,10,11,60]){
+ const groups=generateBlocks(pool,minutes,7)
+ for(const e of forced)assert.equal(groups[e.b].filter(x=>x===e).length,1)
+ assert(total(groups.flat(),0)<=minutes*60)
+}
+const long={...pool[8],v:200,both:true,reps:false}
+assert.deepEqual(generateBlocks([...pool.slice(1,8),long],5,0).flat(),[long])
 pool[0].blocked=true
 assert(!pick(pool,0,300,0).includes(pool[0]))
 assert.deepEqual(pick([],1,300,0),[])

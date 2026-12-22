@@ -90,9 +90,51 @@ try {
   click("Начать тренировку");
   fill("minutes", 15);
   click("Составить план");
+  click("Переделать");
   click("Начать тренировку");
   for (let i = 0; i < 100 && run; i++) nextStep();
   expect(!run && sessions[3].seconds === 1020);
+  home();
+  click("Библиотека упражнений");
+  click("Новое упражнение");
+  fill("name", "Мой поврот");
+  fill("desc", "Поверните голву");
+  $("#f0").click();
+  click("Сохранить");
+  const originalId = exercises[0].id;
+  const count = exercises.length;
+  $("#custom").click();
+  const menu = () => $(".exerciseMenu summary").click();
+  expect(!$("#results").innerText.includes("Добавлять всегда"));
+  menu();
+  expect($("#results").innerText.includes("Добавлять всегда"));
+  click("Добавлять всегда");
+  expect(JSON.parse(localStorage.lfk).exercises[0].required);
+  expect($("#results").textContent.includes("★ Всегда"));
+  menu();
+  click("Исключить из подбора");
+  expect(exercises[0].blocked && !exercises[0].required);
+  menu();
+  click("Добавлять всегда");
+  expect(!exercises[0].blocked && exercises[0].required);
+  menu();
+  click("Редактировать");
+  expect(!$("#copy").checked);
+  fill("name", "Мой поворот");
+  fill("desc", "Поверните голову");
+  click("Сохранить");
+  const saved = JSON.parse(localStorage.lfk).exercises;
+  expect(saved.length === count && saved[0].id === originalId);
+  expect(
+    saved[0].name === "Мой поворот" &&
+      saved[0].description === "Поверните голову"
+  );
+  expect(saved[0].required);
+  generate();
+  fill("minutes", 5);
+  click("Составить план");
+  click("Переделать");
+  expect($("main").textContent.includes("★ Мой поворот"));
   document.body.innerText = "TEST_SUCCESS";
 } catch (err) {
   document.body.innerText = "TEST_FAILED " + err.message + " " + err.stack;
