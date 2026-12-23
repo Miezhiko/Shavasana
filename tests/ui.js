@@ -106,7 +106,7 @@ try {
   click("Завершить");
   click("Практики");
   click("Упражнения · 24");
-  click("Импорт JSON");
+  click("Упражнения из файла");
   fill(
     "json",
     JSON.stringify([

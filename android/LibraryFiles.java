@@ -188,7 +188,7 @@ public final class LibraryFiles extends ContentProvider {
             });
           }
         } catch (IOException | RuntimeException e) {
-          notifyUser("Не удалось обработать файл JSON");
+          notifyUser("Не удалось прочитать файл. Попробуйте выбрать другой.");
         }
       }, "library-file").start();
     }

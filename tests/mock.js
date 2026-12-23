@@ -36,7 +36,9 @@ window.Native = {
   greet: () => false,
   list: () => '["ru1","ru2","ru-ru-x-ruf-local"]',
   automatic: () => false,
-  enabled: () => true,
+  reminderStatus: () => "Уведомления включены",
+  exactAlarms: () => true,
+  testReminder() {}, openNotifications() {}, openExact() {},
   alarms: {},
   alarmStart() {
     return day();

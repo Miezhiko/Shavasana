@@ -315,7 +315,7 @@ function library() {
     () =>
       primary("Создать практику", () => editor({ name: "", list: [] })) +
       btn("Автогенерация", generate) +
-      (native ? btn("Импорт практики", () => openTransfer("practice")) : "") +
+      (native ? btn("Практика из файла", () => openTransfer("practice")) : "") +
       btn("Упражнения · " + exercises.length, () => catalog()) +
       (plans.length
         ? plans
@@ -383,7 +383,7 @@ function catalog(draft) {
     () =>
       btn(draft ? "Вернуться к практике" : "К практикам", ret) +
       primary("Новое упражнение", () => createExercise(draft)) +
-      btn("Импорт JSON", () => bulk(draft)) +
+      btn("Упражнения из файла", () => bulk(draft)) +
       (native ? btn("Поделиться библиотекой", () => exchange(draft)) : "") +
       field("search", "Поиск по названию", filters.search) +
       row(
@@ -1721,6 +1721,15 @@ function reminderCard(r, index) {
       })
   );
 }
+function refreshReminderStatus() {
+  if (!native || !$("#reminderStatus")) return;
+  $("#reminderStatus").textContent = native.reminderStatus();
+  const exact = native.exactAlarms();
+  $("#alarmAccuracy").textContent = exact
+    ? "Точные напоминания разрешены."
+    : "Без разрешения на точные напоминания Android может задержать сигнал.";
+  $(".exactAccess").style.display = exact ? "none" : "";
+}
 function settings() {
   const tracks = ["Выключена", "Рассвет", "Роща", "Тихая вода"];
 
@@ -1822,8 +1831,14 @@ function settings() {
       ) +
       title("Расписание практик") +
       "<small>Настройте одно или два занятия в день. Каждое уведомление повторяется через 10 и 20 минут, пока вы его не откроете или не смахнёте. Android может задержать доставку.</small>" +
-      (native && !native.enabled()
-        ? "<p>Разрешите уведомления в Android.</p>"
+      (native
+        ? card(
+            '<p id="reminderStatus"></p>' +
+              btn("Пробное уведомление", () => native.testReminder()) +
+              btn("Звук и вибрация в Android", () => native.openNotifications()) +
+              '<p id="alarmAccuracy"></p>' +
+              btn("Разрешить точные напоминания", () => native.openExact(), "exactAccess")
+          )
         : "") +
       data.reminders.map(reminderCard).join("") +
       card(
@@ -1872,6 +1887,7 @@ function settings() {
   for (const key of Object.keys(defaultBreath))
     $("#" + key).oninput = showBreathTime;
   showBreathTime();
+  refreshReminderStatus();
   function showLevels() {
     let n = +val("balance");
     $("#levels").innerHTML =
@@ -1932,7 +1948,7 @@ function exchange(draft) {
         "Вся библиотека · " +
           exercises.length +
           check("mine", "Только мои · " + mine.length, false) +
-          "<p>Файл JSON содержит названия, описания и параметры упражнений. Практики, история, исключения и настройки остаются на устройстве.</p>" +
+          "<p>Файл содержит названия, описания и параметры упражнений. Практики, история, исключения и настройки остаются на устройстве.</p>" +
           primary("Поделиться", () => send(true)) +
           btn("Сохранить файл", () => send(false))
       ) + btn("Назад", ret),
@@ -1946,6 +1962,7 @@ function libraryFileReady() {
     return;
   }
   if (!$("#json") || json === null) return;
+  $("#json").closest("details").open = false;
   $("#json").value = json.trim();
   $("#json").dispatchEvent(new Event("input"));
 }
@@ -1953,18 +1970,22 @@ function bulk(draft) {
   let ret = () => catalog(draft);
   page(
     1,
-    "Импорт JSON",
+    "Упражнения из файла",
     () =>
-      (native ? btn("Выбрать файл JSON", () => native.openLibrary()) : "") +
-      '<div id="summary" role="status"></div>' +
-      '<label>Вставьте массив упражнений<textarea rows="7" id="json" maxlength="8388608"></textarea></label><details><summary>Пример</summary><p>{"name":"Отдых","description":"Расслабьте плечи.","block_type":"cooldown","focus":["shoulders"],"metric_type":"time","metric_value":30,"sides":"one_side"}</p>Оберните объекты в [ ] и разделите запятыми.</details>' +
+      (native
+        ? "<p>Выберите файл с упражнениями, которым с вами поделились или который вы сохранили раньше. Ваши упражнения останутся в библиотеке.</p>" +
+          primary("Выбрать файл", () => native.openLibrary())
+        : "") +
+      '<details' + (native ? "" : " open") + '><summary>Вставить данные вручную</summary>' +
+      '<label>Скопируйте сюда содержимое файла с упражнениями<textarea rows="7" id="json" maxlength="8388608"></textarea></label></details>' +
+      '<div id="summary" role="status"></div><div id="addExercises" style="display:none">' +
       primary("Добавить в библиотеку", () => {
         let rows;
         try {
           rows = additions(exercises, parseExercises(val("json")));
         } catch (e) {
           return toast(
-            e instanceof SyntaxError ? "Ошибка формата JSON" : e.message
+            e instanceof SyntaxError ? "Не удалось прочитать упражнения. Выберите другой файл." : e.message
           );
         }
         if (!rows.length) return toast("Все упражнения уже есть в библиотеке");
@@ -1973,17 +1994,33 @@ function bulk(draft) {
         ret();
         toast("Добавлено упражнений: " + rows.length);
       }) +
+      "</div>" +
       btn("Отмена", ret),
     ret
   );
   $("#json").oninput = () => {
+    const summary = $("#summary");
+    $("#addExercises").style.display = "none";
+    summary.textContent = "";
+    if (!val("json")) return;
     try {
       const rows = parseExercises(val("json"));
-      const n = additions(exercises, rows).length;
-      $("#summary").textContent =
-        "Новых упражнений · " + n + " · Повторов · " + (rows.length - n);
+      const added = additions(exercises, rows);
+      if (!added.length) {
+        summary.textContent = "Все упражнения из файла уже есть в библиотеке.";
+        return;
+      }
+      summary.textContent = "Будет добавлено упражнений: " + added.length +
+        ". Повторов пропущено: " + (rows.length - added.length) + ".";
+      const preview = document.createElement("p");
+      preview.textContent = added.slice(0, 5).map(e => e.name).join(", ") +
+        (added.length > 5 ? "…" : "");
+      summary.append(preview);
+      $("#addExercises").style.display = "";
     } catch (e) {
-      $("#summary").textContent = val("json") ? "Проверьте формат файла" : "";
+      summary.textContent = e instanceof SyntaxError
+        ? "Не удалось прочитать упражнения. Выберите другой файл."
+        : e.message;
     }
   };
 }
@@ -2031,7 +2068,7 @@ function transferMenu() {
       card(
         title("Мой профиль") +
           "<p>Сохраните файл на этом устройстве, перенесите его на другой телефон и выберите «Восстановить профиль».</p>" +
-          "<p>Копия содержит упражнения, практики, историю, достижения, цели, расписания и настройки занятий. Файл JSON не зашифрован. Храните его в надёжном месте.</p>" +
+          "<p>Копия содержит упражнения, практики, историю, достижения, цели, расписания и настройки занятий. Файл не зашифрован. Храните его в надёжном месте.</p>" +
           "<small>До 8 МБ. Музыку с устройства и системный голос при необходимости выберите заново.</small>" +
           primary("Сохранить копию профиля", () => exportProfile(false)) +
           btn("Передать профиль", () => exportProfile(true)) +
@@ -2041,7 +2078,7 @@ function transferMenu() {
         title("Отдельная практика") +
           "<p>Чтобы отправить только занятие, откройте «Практики» и нажмите «Поделиться практикой».</p>" +
           btn("Выбрать практику", library) +
-          btn("Импорт практики", () => openTransfer("practice"))
+          btn("Практика из файла", () => openTransfer("practice"))
       ) +
       btn("Назад", settings),
     settings
@@ -2053,7 +2090,7 @@ function openTransfer(kind) {
     back = profile ? transferMenu : library;
   page(
     profile ? 3 : 1,
-    profile ? "Восстановить профиль" : "Импорт практики",
+    profile ? "Восстановить профиль" : "Практика из файла",
     () =>
       '<div id="transferFile" data-kind="' +
       kind +
@@ -2062,7 +2099,7 @@ function openTransfer(kind) {
         ? "Выберите копию профиля Shavasana. Перед заменой данных вы увидите её содержимое."
         : "Выберите файл практики Shavasana. Текущие занятия сохранятся.") +
       "</div>" +
-      primary("Выбрать файл JSON", () => native.openLibrary()) +
+      primary("Выбрать файл", () => native.openLibrary()) +
       btn("Назад", back),
     back
   );
@@ -2083,7 +2120,7 @@ function receiveTransfer(json, kind) {
       );
       page(
         1,
-        "Импорт практики",
+        "Практика из файла",
         () =>
           card(
             title(esc(plan.name)) +

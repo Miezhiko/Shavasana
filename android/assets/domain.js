@@ -312,10 +312,10 @@ function additions(existing, rows) {
 function parseExercises(json) {
   let rows = JSON.parse(json);
   if (!Array.isArray(rows) || !rows.length || rows.length > 5000)
-    throw Error("Ожидается массив из 1–5000 упражнений");
+    throw Error("Выберите файл библиотеки, в котором от 1 до 5000 упражнений.");
   return rows.map((x, i) => {
     let error = () => {
-      throw Error("Проверьте поля упражнения № " + (i + 1));
+      throw Error("Проверьте данные упражнения № " + (i + 1));
     };
     if (!x || !Array.isArray(x.focus) || !x.focus.length) error();
     let { name, description = "", hint = "", metric_value: v } = x,

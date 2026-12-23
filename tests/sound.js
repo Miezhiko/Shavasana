@@ -211,11 +211,14 @@ try {
   click("Сохранить файл");
   assert(!Native.shared && JSON.parse(Native.file).length === 1, "mine only");
   click("Назад");
-  click("Импорт JSON");
-  click("Выбрать файл JSON");
-  assert($("#summary").textContent.includes("Повторов · 1"), "duplicate");
+  click("Упражнения из файла");
+  click("Выбрать файл");
+  assert($("#summary").textContent.includes("уже есть") && !$("#addExercises").offsetHeight, "duplicate");
+  $("#json").closest("details").open = true;
   Native.file = Native.file.replace("Проверка описания", "Другой текст");
-  click("Выбрать файл JSON");
+  click("Выбрать файл");
+  assert($("#summary").textContent.includes("Будет добавлено упражнений: 1") &&
+    $("#addExercises").offsetHeight && !$("#json").checkVisibility(), "preview without raw file");
   click("Добавить в библиотеку");
   assert(
     exercises.length === 26 && exercises[0].description === "Другой текст",
@@ -293,6 +296,15 @@ try {
   );
   window.confirm = oldConfirm;
   settings();
+  let signals = 0;
+  Native.testReminder = () => signals++;
+  assert($("#reminderStatus").textContent && $(".exactAccess").style.display === "none", "alarm status");
+  Native.exactAlarms = () => false;
+  refreshReminderStatus();
+  assert($(".exactAccess").style.display !== "none" && !signals, "alarm access without sound");
+  click("Пробное уведомление");
+  assert(signals === 1, "one test signal");
+  Native.exactAlarms = () => true;
   assert(val("mode2") === "0", "second reminder disabled by default");
   change("time1", "07:15");
   change("mode1", 1);
@@ -491,10 +503,10 @@ try {
   incoming.name = "Занятие из файла";
   Native.file = JSON.stringify(incoming);
   library();
-  click("Импорт практики");
+  click("Практика из файла");
   click("Добавить практику");
   assert(plans.length === oldSize + 1, "practice imported");
-  click("Импорт практики");
+  click("Практика из файла");
   assert(
     document.body.innerText.includes("уже сохранена"),
     "same plan ignored"
@@ -508,7 +520,7 @@ try {
     "bad profile"
   );
   Native.file = profile;
-  click("Выбрать файл JSON");
+  click("Выбрать файл");
   window.confirm = () => false;
   click("Заменить профиль");
   assert(plans.length === oldSize + 1, "cancel restore");

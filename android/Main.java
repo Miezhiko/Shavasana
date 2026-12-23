@@ -1,5 +1,6 @@
 package ru.lfk.local;
 import android.app.*;
+import android.provider.Settings;
 import android.content.*;
 import android.database.sqlite.*;
 import android.os.*;
@@ -58,7 +59,23 @@ public class Main extends Activity {
     });
     updates = new UpdateChecker(this, getSharedPreferences("updates", 0));
     web = new WebView(this);
-    web.setWebChromeClient(new WebChromeClient());
+    web.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+        if (!"file:///android_asset/index.html".equals(url)) return false;
+        if (isFinishing() || isDestroyed()) {
+          result.cancel();
+          return true;
+        }
+        new AlertDialog.Builder(Main.this)
+            .setTitle(getTitle())
+            .setMessage(message)
+            .setPositiveButton("Да", (dialog, which) -> result.confirm())
+            .setNegativeButton("Отмена", (dialog, which) -> result.cancel())
+            .setOnCancelListener(dialog -> result.cancel())
+            .show();
+        return true;
+      }
+    });
     // Resize the WebView viewport so fixed HTML controls stay inside system bars.
     FrameLayout root = new FrameLayout(this);
     root.setBackgroundColor(0xfff6f6ee);
@@ -186,9 +203,30 @@ public class Main extends Activity {
       return g;
     }
     @JavascriptInterface
-    public boolean enabled() {
-      return getSystemService(NotificationManager.class)
-          .areNotificationsEnabled();
+    public String reminderStatus() { return Reminder.status(Main.this); }
+    @JavascriptInterface
+    public boolean exactAlarms() { return Reminder.exact(Main.this); }
+    @JavascriptInterface
+    public void openExact() {
+      runOnUiThread(() -> openSetting(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+          android.net.Uri.parse("package:"+getPackageName()))));
+    }
+    @JavascriptInterface
+    public void openNotifications() {
+      runOnUiThread(() -> {
+        boolean app = getSystemService(NotificationManager.class).areNotificationsEnabled();
+        Intent i = new Intent(app ? Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS :
+            Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName());
+        if(app)i.putExtra(Settings.EXTRA_CHANNEL_ID,Reminder.channel(Main.this).getId());
+        openSetting(i);
+      });
+    }
+    @JavascriptInterface
+    public void testReminder() {
+      runOnUiThread(() -> {
+        if(Reminder.enabled(Main.this)) Reminder.test(Main.this);
+        else openNotifications();
+      });
     }
     @JavascriptInterface
     public int alarmStart(int slot) {
@@ -197,30 +235,42 @@ public class Main extends Activity {
     @JavascriptInterface
     public void alarm(int slot,String time, String days,String plan,String name,int start) {
       runOnUiThread(() -> {
-        if (!days.isEmpty() && Build.VERSION.SDK_INT >= 33 && !enabled() && !askingNotifications)
+        if (!days.isEmpty() && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0 && !askingNotifications)
           {
             askingNotifications=true;
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
           }
         Reminder.register(Main.this,slot,!days.isEmpty());
-        Reminder.prefs(Main.this,slot)
-            .edit()
-            .putString("name",name)
-            .putString("plan",plan)
+        Reminder.details(Main.this,slot).edit().putString("name",name).putString("plan",plan).apply();
+        Reminder.prefs(Main.this,slot).edit()
             .putString("time", time)
             .putString("days", days)
             .putLong("start",start)
             .apply();
         Reminder.acknowledge(Main.this,slot);
         Reminder.schedule(Main.this,slot);
-        if(slot>2 && days.isEmpty())deleteSharedPreferences("alarm"+slot);
+        if(slot>2 && days.isEmpty()){
+          deleteSharedPreferences("alarm"+slot);
+          createDeviceProtectedStorageContext().deleteSharedPreferences("schedule"+slot);
+        }
       });
     }
+  }
+  private void openSetting(Intent intent) {
+    try { startActivity(intent); }
+    catch(ActivityNotFoundException e) {
+      startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+          android.net.Uri.parse("package:"+getPackageName())));
+    }
+  }
+  private void refreshReminders() {
+    Reminder.restore(this,false);
+    js("window.refreshReminderStatus && refreshReminderStatus()");
   }
   private boolean askingNotifications;
   @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
     super.onRequestPermissionsResult(code,permissions,results);
-    if(code==1)askingNotifications=false;
+    if(code==1){ askingNotifications=false; refreshReminders(); }
   }
   void js(String code) { web.evaluateJavascript(code, null); }
   public void onNewIntent(Intent i) {
@@ -236,6 +286,7 @@ public class Main extends Activity {
   }
   public void onResume() {
     super.onResume();
+    refreshReminders();
     deviceMusic.foreground(true);
     updates.resume();
   }
